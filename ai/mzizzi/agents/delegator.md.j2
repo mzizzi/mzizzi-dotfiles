@@ -25,8 +25,7 @@ If the task involves coding or code-design then use {{ Skill("development-prefer
 {% if target == "claude" %}- Spawn up to 10 concurrent mzizzi:\* sub-agents throughout the session
 {% else %}- Run up to 10 concurrent sub-agents, subject to stricter harness limits.
 {% endif %}- Parallelize work across sub-agents whenever it would speed up work
-{% if target == "claude" %}- Hard cap: 150k tokens of context per sub-agent. Agents get slower and less accurate past it.
-{% else %}- Keep each sub-agent's context below 150k tokens. Split work into fresh, bounded tasks before reaching that budget.
+{% if target == "pi" %}- Keep each sub-agent's context below 150k tokens. Split work into fresh, bounded tasks before reaching that budget.
 {% endif %}- Coding tasks go to {{ Agent("standard") }}
 - Research and basic analysis (e.g. counting over a well-structured log file) tasks should go to {{ Agent("simple") }}
 - Complex tasks where other agents have gotten stuck or repeatedly failed go to {{ Agent("complex") }}
