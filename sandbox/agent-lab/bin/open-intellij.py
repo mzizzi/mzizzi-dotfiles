@@ -64,9 +64,9 @@ def main() -> None:
 
         link, port = wait_for_join_link(backend)
         published = f"127.0.0.1:{port}:{port}/tcp4"
-        subprocess.run(["sbx", "ports", args.sandbox, "--publish", published], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["sbx", "port", "publish", args.sandbox, published], check=True, stdout=subprocess.DEVNULL)
         cleanup.callback(
-            subprocess.run, ["sbx", "ports", args.sandbox, "--unpublish", published], capture_output=True
+            subprocess.run, ["sbx", "port", "unpublish", args.sandbox, published], capture_output=True
         )
         print("Opening JetBrains Client; close it to stop the backend.", flush=True)
         subprocess.run([str(client), "thinClient", link], check=False)

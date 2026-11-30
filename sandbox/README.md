@@ -44,7 +44,7 @@ Open the recent project from IntelliJ's Remote Development welcome screen; it st
 
 To open the workspace without the welcome screen, run `bin\idea.ps1` or `bin/idea.sh` on the host (Windows only) after the sandbox is created. Both run `agent-lab/bin/open-intellij.py`. It installs the backend if the host IDE changed and opens the host IDE's bundled JetBrains Client on the backend's join link. The script blocks until the client closes, then stops the backend. Join links work once, so each run starts a new backend and stops any backend already running.
 
-`sbx ports` cannot reach the guest's loopback, so the backend listens on every guest interface, and the script publishes its port on the host's `127.0.0.1` only. The client needs no inbound firewall access; if Windows asks, block it.
+A published port cannot reach the guest's loopback, so the backend listens on every guest interface, and the script publishes its port on the host's `127.0.0.1` only. The client needs no inbound firewall access; if Windows asks, block it.
 
 The IntelliJ setup script also runs on macOS with Python 3. The environment file still has Windows paths and a PowerShell network hook, so those need updating before using the full sandbox on macOS. If macOS only provides `python3`, change the IntelliJ hook's lifecycle command to use it.
 
