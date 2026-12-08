@@ -66,9 +66,9 @@ Follow this process when creating a new pull request:
 4. **Push to remote:**
    - Use `git push -u origin <branch-name>` to push and set upstream tracking
 
-5. **Create pull request:**
-   - Use `gh pr create` to open a new pull request
+5. **Write the PR description:**
    - **PR descriptions should be minimal** - include only the essential information needed for review
+     - Describe what the PR lets someone do, at the level of capabilities, not files or mechanisms. Don't name files, functions, flags, or config keys, except one pointer to the docs (README etc.). The diff and docs cover the how. Non-obvious implementation notes belong in review comments on the relevant lines.
      - Avoid colorful language in reviews
      - Avoid robotic language, executive like language, and hyperbole
      - Never use em dashes (—). Use a hyphen, a comma, or restructure the sentence instead.
@@ -77,8 +77,16 @@ Follow this process when creating a new pull request:
      - Include the relevant information for human code review
      - Never include attribution to claude code, claude sessions, or anything anthropic related
    - Humans review PRs and their time is valuable - no extra or fabricated information
-   - **Create as draft by default** unless the user explicitly specifies otherwise
    - If the prompt references a specific template format then use that instead of the **Default PR Template** below.
+
+6. **Self-check the description:**
+   - Re-read it as a reviewer who hasn't seen the diff
+   - Cut any line that names a file or mechanism (outside Risks), repeats the docs, counts things, or narrates the diff's structure
+   - If it's longer than ~10 lines, cut again
+
+7. **Create pull request:**
+   - Use `gh pr create` to open a new pull request
+   - **Create as draft by default** unless the user explicitly specifies otherwise
    - Example: `gh pr create --draft --title "Add authentication" --body "$(cat <<'EOF' ... EOF)"`
 
 ## Default PR Template
@@ -86,28 +94,37 @@ Follow this process when creating a new pull request:
 Use this template when the repository does not provide its own PR template:
 
 ```markdown
-Concise, high level, description of the changes made and the **why** of the PR goes here. Less is more. This is meant to quickly orient a human reviewer. LESS IS MORE.
+One or two sentences: what this adds and why.
+
+* **Capability:** what it lets someone do, one line. At most 4 bullets.
+
+Optional one-line notes, e.g. "Stacked on #N" or a known limitation.
+
+## Risks
+
+Only when there are security or operational risks.
+
+* **Risk:** what can go wrong, 1-2 lines. Naming a file is fine here when the file is the risk.
 
 ## Related
 
-bulleted list of links to related PRs, GitHub issues, Linear issues (if applicable), etc
-
-## Detail
-
-IMPORTANT: Less is more. Prefer omitting this section altogether if the guidelines below would lead to an empty/weak details section. LESS IS MORE.
-
-* GOOD DETAILS:
-  * Focus on the approach, motivation, and anything non-obvious to orient a human reviewer
-* BAD DETAILS, DO NOT:
-  * Rehash trivial details that a reader would know from the diff
-  * repeat information from other sections in the document
-  * count things ("adds 5 parameters", "modifies 3 files"), enumerate lists of names
-  * narrate the structure of the diff ("before X, adds a block that calls Y")
+Only when there are links: related PRs, GitHub issues, Linear issues, etc.
 
 NO ATTRIBUTION TO CLAUDE CODE, CLAUDE SESSIONS, OR ANYTHING ANTHROPIC RELATED.
 ```
 
-Keep each section concise. Omit a section if it adds no value (e.g. "Why" is obvious from the title, or "How" would just repeat the diff). The goal is to give reviewers enough context to review efficiently, not to document everything.
+Example of a good description:
+
+```markdown
+Adds a team setup for running Claude Code locally inside a Docker Sandbox, so infra engineers can let an agent work autonomously without giving it their machine.
+
+* **Isolation:** the agent only sees the repos you mount and can only reach an allow-listed set of hosts.
+* **Credentials stay on the host:** GitHub access is injected by the sandbox proxy, so tokens never enter the sandbox.
+* **Team defaults:** shared Claude settings, approved MCP connectors, and the infra toolchain (Terraform/OpenTofu, AWS, Kubernetes tooling) come preinstalled.
+* **One-command launch** for one or more repos, with tests that verify a running sandbox.
+
+Setup is in `sbx/README.md`, goals in `sbx/REQUIREMENTS.md`.
+```
 
 ## Branch Operations
 
