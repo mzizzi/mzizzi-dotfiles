@@ -1,12 +1,21 @@
-from contextlib import redirect_stderr
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import patch
 
 from git_fixture import PROTECTED_FILES, GitFixture
 from renderer_test_support import snapshot_files
-from render_ai import build, main
+from render_ai import build, installed_main, main
+
+
+SOURCE = "ai/example/skills"
+OUTPUT = ".pi/skills"
+
+
+def project_args(*, source: str | Path = SOURCE, output: str | Path = OUTPUT) -> tuple[str, ...]:
+    return ("--input", str(source), "--output", str(output), "--target", "pi")
 
 
 class StagedCheckTests(GitFixture):
@@ -179,17 +188,145 @@ class StagedCheckTests(GitFixture):
         self.assert_current(cwd=self.repo.parent)
         self.assertEqual(snapshot_files(self.repo), before)
 
-    def test_cli_rejects_mixed_staged_check_and_render_options(self):
+    def render_project(self, output: str = OUTPUT) -> None:
+        result = self.cli(*project_args(output=output))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def check_project(
+        self, *, source: str | Path = SOURCE, output: str | Path = OUTPUT,
+        cwd: Path | None = None, error: str | None = None,
+    ) -> str:
+        index = self.repo / ".git/index"
+        destination = (cwd or self.repo) / output
+        before = index.read_bytes(), snapshot_files(destination)
+        result = self.cli("--check-staged", *project_args(source=source, output=output), cwd=cwd)
+        self.assertEqual(result.returncode, 1 if error else 0, result.stdout + result.stderr)
+        if error:
+            self.assertIn(error, result.stderr)
+        self.assertEqual((index.read_bytes(), snapshot_files(destination)), before)
+        return result.stderr
+
+    def test_project_checks_only_selected_trees_from_caller_directory(self):
+        self.render_project()
+        self.git("add", OUTPUT)
+        self.output.write_text("Unrelated package change.")
+        (self.repo / "ai/example/other.txt").write_text("Outside skills.")
+        self.check_project(source="skills", output="../../.pi/skills", cwd=self.repo / "ai/example")
+        self.template.write_text(self.template.read_text() + "Staged.\n")
+        self.render_project()
+        self.git("add", SOURCE, OUTPUT)
+        self.template.write_text("Invalid unstaged template.")
+        self.check_project(error="stage or restore")
+        self.git("restore", SOURCE)
+        generated = self.repo / OUTPUT / "demo/SKILL.md"
+        generated.write_text("Unstaged output.")
+        self.check_project(error="stage or restore")
+        self.git("add", OUTPUT)
+        self.check_project(error="changed:")
+
+    def test_missing_and_matching_untracked_project_output(self):
+        errors = self.check_project(error="missing:")
+        self.assertIn("render-ai --input ai/example/skills --output .pi/skills --target pi", errors)
+        self.assertFalse((self.repo / OUTPUT).parent.exists())
+        self.render_project()
+        self.assertIn(".pi/skills/demo/SKILL.md", self.check_project(error="untracked AI file"))
+        self.git("add", OUTPUT)
+        self.check_project()
+
+    def test_only_untracked_cache_directories_are_ignored(self):
+        self.render_project()
+        self.git("add", OUTPUT)
+        for root in (self.template.parent, self.repo / OUTPUT):
+            cache = root / "scripts/__pycache__"
+            cache.mkdir(parents=True)
+            (cache / "arbitrary.txt").write_text("Cache.")
+        self.check_project()
+        self.assert_current()
+        for name in ("file.pyc", "ignored.env", "__pycache__", "__pycache__extra/item"):
+            with self.subTest(name=name):
+                file = self.template.parent / name
+                file.parent.mkdir(exist_ok=True)
+                file.write_text("Not cache.")
+                self.check_project(error="untracked AI file")
+                file.unlink()
+        tracked = self.template.parent / "scripts/__pycache__/arbitrary.txt"
+        self.git("add", "-f", str(tracked))
+        tracked.write_text("Tracked changes still matter.")
+        self.check_project(error="stage or restore")
+
+    def test_literal_project_paths(self):
+        output = "generated [ab]/skills"
+        self.render_project(output)
+        self.git("add", output)
+        self.render_project("generated a/skills")
+        self.check_project(output=output)
+        self.git("update-index", "--skip-worktree", f"{output}/demo/SKILL.md")
+        self.check_project(output=output, error="unsupported assume-unchanged/skip-worktree")
+
+    def test_project_scope_rejects_outside_and_reserved_trees(self):
+        outside = self.repo.parent / "outside"
+        self.check_project(source=outside, error="inside the Git worktree")
+        self.check_project(output=outside, error="inside the Git worktree")
+        for ancestor in (".git", "__pycache__"):
+            with self.subTest(ancestor=ancestor):
+                output = f"{ancestor}/generated/skills"
+                self.render_project(output)
+                self.check_project(output=output, error="at or below")
+                self.check_project(source=ancestor, error="at or below")
+
+    def test_project_scope_rejects_nested_git_metadata(self):
+        self.render_project()
+        self.git("add", OUTPUT)
+        metadata = self.repo / SOURCE / "_templates/.git"
+        metadata.mkdir(parents=True)
+        (metadata / "HEAD").write_text("Not tracked.\n")
+        self.check_project(error="Git metadata")
+
+    def test_case_aliased_output_cannot_hide_untracked_files(self):
+        self.render_project()
+        alias = ".PI/skills"
+        if not (self.repo / alias).exists():
+            self.skipTest("Fixture needs a case-insensitive filesystem")
+        result = self.cli("--check-staged", *project_args(output=alias))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stderr, "directory spelling|untracked AI file")
+
+    def test_project_scope_rejects_redirects_before_normalization(self):
+        if sys.platform == "win32":
+            self.skipTest("Symlinks can require extra privileges on Windows")
+        (self.repo / "alias").symlink_to(self.repo / "ai", target_is_directory=True)
+        self.check_project(source="alias/example/skills", error="input symlinks")
+        self.check_project(output="alias/../generated", error="output symlinks")
+
+    def test_installed_entrypoint_requires_explicit_arguments(self):
+        with (
+            chdir(self.repo), patch("render_ai.__file__", str(self.repo / "ai-renderer/render_ai.py")),
+            redirect_stdout(StringIO()), redirect_stderr(StringIO()),
+        ):
+            for flags in ((), ("--check",), ("--check-staged",), ("--target", "pi")):
+                with self.subTest(flags=flags), patch.object(sys, "argv", ["render-ai", *flags]):
+                    with self.assertRaises(SystemExit) as exit:
+                        installed_main()
+                    self.assertEqual(exit.exception.code, 2)
+            with patch.object(sys, "argv", ["render-ai", *project_args()]):
+                self.assertEqual(installed_main(), 0)
+            self.git("add", OUTPUT)
+            with patch.object(sys, "argv", ["render-ai", "--check-staged", *project_args(), "--layout", "project"]):
+                self.assertEqual(installed_main(), 0)
+
+    def test_cli_rejects_invalid_staged_options(self):
         before = self.snapshot()
         for flags in (
             ("--input", "ai"), ("--output", "ai-rendered/pi"), ("--layout", "package"),
             ("--target", "pi"), ("--check",),
-            ("--input", "ai", "--output", "ai-rendered/pi", "--target", "pi"),
+            ("--input", SOURCE, "--output", OUTPUT), ("--output", OUTPUT, "--target", "pi"),
+            ("--input", SOURCE, "--target", "pi"),
+            (*project_args(), "--layout", "package"), (*project_args(), "--check"),
         ):
             with self.subTest(flags=flags):
                 result = self.cli("--check-staged", *flags)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn("--check-staged cannot be combined", result.stderr)
+                self.assertIn("usage:", result.stderr)
         self.assertEqual(self.snapshot(), before)
 
     def test_cli_rejects_removed_stage_syntax(self):

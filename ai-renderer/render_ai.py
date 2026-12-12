@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 import json
@@ -8,13 +8,15 @@ import ntpath
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateError
+from jinja2 import Environment, FunctionLoader, StrictUndefined, TemplateError
+from jinja2.loaders import split_template_path
 import yaml
 
 
@@ -142,25 +144,30 @@ def skill_source(directory, namespace=None):
     return ResourceSource(namespace, directory.name, path, ResourceKind.SKILL)
 
 
-def scan_tree(root, label):
+def scan_tree(root: Path, label: str) -> Iterator[tuple[Path, int]]:
     for path in sorted(root.iterdir()):
+        if path.name.casefold() == ".git":
+            raise RenderError(f"{path}: Git metadata is not a renderer resource")
         info = path.lstat()
         if is_redirect(info):
             raise RenderError(f"{path}: {label} symlinks and junctions are not supported")
         if stat.S_ISDIR(info.st_mode):
+            if path.name == "__pycache__":
+                continue
             yield from scan_tree(path, label)
         yield path, info.st_mode
 
 
-def discover(source, paths, layout):
+def discover(source: Path, paths: Mapping[Path, int], layout: Layout) -> list[ResourceSource]:
     if layout == Layout.PROJECT:
-        resources = [
-            skill_source(path.parent) for path in paths
-            if len(path.relative_to(source).parts) == 2 and path.match(SKILL_ENTRYPOINT)
-        ]
-        if not resources:
+        names = set()
+        for path, mode in paths.items():
+            if stat.S_ISREG(mode) and path.parent != source:
+                names.add(path.relative_to(source).parts[0])
+        names.discard("_templates")
+        if not names:
             raise RenderError(f"{source}: no project skill sources found (expected <name>/{SKILL_ENTRYPOINT})")
-        return resources
+        return [skill_source(source / name) for name in sorted(names)]
 
     resources = []
     for kind in ResourceKind:
@@ -316,8 +323,14 @@ def package_manifests(included, manifests, target):
 
 
 def render_target(source, paths, bundles, resources, manifests, target, models, layout):
+    def load_template(name: str) -> str | None:
+        path = source.joinpath(*split_template_path(name))
+        if not stat.S_ISREG(paths.get(path, 0)):
+            return None
+        return path.read_text(encoding="utf-8")
+
     environment = Environment(
-        loader=FileSystemLoader(source),
+        loader=FunctionLoader(load_template),
         undefined=StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
@@ -330,6 +343,8 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
 
     def add(path, artifact):
         check_windows_path(path, "output")
+        if path.name.casefold() == ".git":
+            raise RenderError(f"{path}: cannot generate Git metadata")
         key = path.as_posix().casefold()
         if key in artifacts:
             raise RenderError(f"duplicate output destination: {path}")
@@ -427,13 +442,13 @@ def check_windows_path(path, label):
         raise RenderError(f"{path}: ambiguous Windows {label} path")
 
 
-def resolve_output(path):
-    check_windows_path(path, "output")
+def resolve_tree(path: Path, label: str) -> Path:
+    check_windows_path(path, label)
     path = path.absolute()
-    # Resolving first can hide a linked output ancestor.
+    # Resolving first can hide a linked ancestor.
     for component in (*reversed(path.parents), path):
         if redirects(component):
-            raise RenderError(f"{component}: output symlinks and junctions are not supported")
+            raise RenderError(f"{component}: {label} symlinks and junctions are not supported")
     return path.resolve()
 
 
@@ -456,17 +471,16 @@ def contains_tree(root, path):
     return False
 
 
-def check_owned(destination, layout):
+def check_owned(destination: Path, layout: Layout) -> set[Path]:
     if not destination.exists():
         return set()
     if not destination.is_dir():
         raise RenderError(f"{destination}: output must be a directory")
+    paths = dict(scan_tree(destination, "output"))
     marker = destination / MARKER
-    if any(destination.iterdir()) and (
-        redirects(marker) or not marker.is_file() or marker.read_bytes() != MARKER_CONTENT[layout]
-    ):
+    if paths and (not stat.S_ISREG(paths.get(marker, 0)) or marker.read_bytes() != MARKER_CONTENT[layout]):
         raise RenderError(f"{destination}: unowned output (expected {layout} marker at {marker})")
-    return {path.relative_to(destination) for path, mode in scan_tree(destination, "output") if stat.S_ISREG(mode)}
+    return {path.relative_to(destination) for path, mode in paths.items() if stat.S_ISREG(mode)}
 
 
 def differences(destination, artifacts, actual):
@@ -528,7 +542,7 @@ def build_targets(
     if redirects(source) or not source.is_dir():
         raise RenderError(f"{source}: source must be a real directory")
     source = source.resolve(strict=True)
-    destinations = {target: resolve_output(path) for target, path in destinations.items()}
+    destinations = {target: resolve_tree(path, "output") for target, path in destinations.items()}
     actual = {}
     for target, destination in destinations.items():
         if contains_tree(source, destination) or contains_tree(destination, source):
@@ -579,47 +593,82 @@ DOTFILES_STAGED_CHECK_PATHS = (
 )
 
 
-def git_records(repo_root: Path, *args: str) -> list[str]:
-    command = ["git", "--no-optional-locks", "-c", "diff.autoRefreshIndex=false"]
+def git_output(cwd: Path, *args: str) -> bytes:
+    command = ["git", "--no-optional-locks", "--literal-pathspecs", "-c", "diff.autoRefreshIndex=false"]
     if sys.platform != "win32":
         command += ["-c", "core.filemode=true"]
-    result = subprocess.run([*command, *args], cwd=repo_root, capture_output=True)
+    result = subprocess.run([*command, *args], cwd=cwd, capture_output=True)
     if result.returncode:
         detail = os.fsdecode(result.stderr).strip()
         raise RenderError(f"Git staged check failed ({' '.join(args[:2])}): {detail}")
-    return [os.fsdecode(item) for item in result.stdout.split(b"\0") if item]
+    return result.stdout
 
 
-def check_git_state(repo_root: Path) -> list[str]:
+def git_records(repo_root: Path, *args: str) -> list[str]:
+    return [os.fsdecode(item) for item in git_output(repo_root, *args).split(b"\0") if item]
+
+
+def project_scope(source: Path, output: Path) -> tuple[Path, tuple[str, str]]:
+    root = git_output(Path.cwd(), "rev-parse", "--show-toplevel")
+    repo_root = Path(os.fsdecode(root.removesuffix(b"\n"))).resolve()
+
+    def relative_tree(path: Path, label: str) -> str:
+        tree = resolve_tree(path, label)
+        if not tree.is_relative_to(repo_root):
+            raise RenderError(f"{tree}: {label} must be inside the Git worktree {repo_root}")
+        relative = tree.relative_to(repo_root)
+        parent = repo_root
+        for part in relative.parts:
+            if part.casefold() in (".git", "__pycache__"):
+                raise RenderError(f"{tree}: {label} cannot be at or below .git or __pycache__")
+            # Literal Git pathspecs can miss a directory the filesystem opens under another spelling.
+            if (parent / part).exists() and part not in os.listdir(parent):
+                raise RenderError(f"{tree}: {label} must match the directory spelling on disk")
+            parent /= part
+        return relative.as_posix()
+
+    return repo_root, (relative_tree(source, "input"), relative_tree(output, "output"))
+
+
+def check_git_state(repo_root: Path, paths: Sequence[str]) -> list[str]:
     errors = []
-    for entry in git_records(repo_root, "ls-files", "-v", "-z", "--", *DOTFILES_STAGED_CHECK_PATHS):
+    for entry in git_records(repo_root, "ls-files", "-v", "-z", "--", *paths):
         flag, path = entry[0], entry[2:]
         if flag.islower() or flag.upper() == "S":
             errors.append(
                 f"{path!r}: unsupported assume-unchanged/skip-worktree index flag; "
                 "clear it with git update-index --no-assume-unchanged --no-skip-worktree -- <path>"
             )
-    for path in git_records(repo_root, "ls-files", "--others", "-z", "--", *DOTFILES_STAGED_CHECK_PATHS):
+    for path in git_records(repo_root, "ls-files", "--others", "-z", "--", *paths):
+        if "__pycache__" in path.split("/")[:-1]:
+            continue
         errors.append(f"{path!r}: untracked AI file (including ignored files); stage the intended file or remove it")
     # Unlike --name-only, --numstat compares content even when stat data is stale,
     # without needing to refresh the index. Disable renames for one path per record.
     for entry in git_records(
         repo_root, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z",
-        "--", *DOTFILES_STAGED_CHECK_PATHS,
+        "--", *paths,
     ):
         path = entry.split("\t", 2)[2]
         errors.append(f"{path!r}: relevant worktree file differs from the index; stage or restore it before checking")
     return errors
 
 
-def check_staged(repo_root: Path) -> int:
-    errors = check_git_state(repo_root)
+def check_staged(repo_root: Path, paths: Sequence[str], target: Target | None = None) -> int:
+    errors = check_git_state(repo_root, paths)
     if not errors:
-        errors = build(repo_root, check=True)
-        if errors:
-            errors.append(
-                "Render the packages as shown in ai-renderer/README.md, then review and stage the intended source and output."
+        if target is None:
+            errors = build(repo_root, check=True)
+            repair = "Render the packages as shown in ai-renderer/README.md"
+        else:
+            source, output = paths
+            errors = build_targets(
+                repo_root / source, {target: repo_root / output}, layout=Layout.PROJECT, check=True,
             )
+            command = shlex.join(["render-ai", "--input", source, "--output", output, "--target", target])
+            repair = f"From the repository root run {command}"
+        if errors:
+            errors.append(f"{repair}, then review and stage the intended source and output.")
     if errors:
         print("Staged AI check failed:\n" + "\n".join(errors), file=sys.stderr)
         return 1
@@ -633,36 +682,46 @@ def path_arg(value):
     return Path(value)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def installed_main() -> int:
+    return main(installed=True)
+
+
+def main(argv: Sequence[str] | None = None, *, installed: bool = False) -> int:
     parser = argparse.ArgumentParser(
         description="Render native project skills or AI packages for Claude and Pi.",
-        epilog="Pass --input, --output, and --target together for an explicit build. "
+        epilog="Pass --input, --output, and --target together." if installed else
                "Without path or layout options, build packages in the checkout that contains this script.",
     )
     parser.add_argument("--input", type=path_arg, help="Source directory, relative to the working directory unless absolute.")
     parser.add_argument("--output", type=path_arg, help="Exact generated directory, relative to the working directory unless absolute.")
     parser.add_argument("--target", type=Target, choices=list(Target), help="Target harness (both in a default package build).")
     parser.add_argument("--layout", type=Layout, choices=list(Layout), help="Source and output layout (project for explicit paths unless specified).")
-    parser.add_argument("--check", action="store_true", help="Report missing, changed, or stale output without writes or Git checks.")
-    parser.add_argument(
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check", action="store_true", help="Report missing, changed, or stale output without writes or Git checks.")
+    checks.add_argument(
         "--check-staged", action="store_true",
-        help="Require relevant dotfiles worktree files to match the Git index and rendered packages to match their sources. Use on its own.",
+        help="Check the selected trees against the Git index before comparing rendered output. Explicit paths require project layout.",
     )
     args = parser.parse_args(argv)
-    explicit = args.input is not None or args.output is not None or args.layout is not None
-    if args.check_staged and (explicit or args.target is not None or args.check):
-        parser.error("--check-staged cannot be combined with --input, --output, --layout, --target, or --check")
+    explicit = installed or args.input is not None or args.output is not None or args.layout is not None
+    if args.check_staged and args.layout == Layout.PACKAGE:
+        parser.error("--check-staged with explicit paths requires project layout")
+    if args.check_staged and args.target is not None:
+        explicit = True
     if explicit and (args.input is None or args.output is None or args.target is None):
         parser.error("explicit rendering requires --input, --output, and --target together")
     try:
         if explicit:
+            if args.check_staged:
+                repo_root, paths = project_scope(args.input, args.output)
+                return check_staged(repo_root, paths, args.target)
             changes = build_targets(
                 args.input, {args.target: args.output}, layout=args.layout or Layout.PROJECT, check=args.check,
             )
         else:
             repo_root = Path(__file__).resolve().parent.parent
             if args.check_staged:
-                return check_staged(repo_root)
+                return check_staged(repo_root, DOTFILES_STAGED_CHECK_PATHS)
             changes = build(repo_root, targets=(args.target,) if args.target else tuple(Target), check=args.check)
     except (RenderError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)

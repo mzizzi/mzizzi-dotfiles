@@ -28,14 +28,38 @@ Use `Skill("name")` and `Agent("name")` for references; qualify another namespac
 
 ## Native project skills
 
-Pin the renderer in the consumer repository's setup and install its requirements. From the consumer checkout, with `renderer` pointing to the pinned script:
+In the consumer's `.pre-commit-config.yaml`, pin the renderer to a full dotfiles commit SHA. Replace `<sha>` here and in the authoring commands below with the same SHA. Add one hook entry per target:
+
+```yaml
+repos:
+  - repo: https://github.com/mzizzi/mzizzi-dotfiles.git
+    rev: "<sha>"
+    hooks:
+      - id: render-ai-check
+        args: [--input, ai/project/skills, --output, .claude/skills, --target, claude]
+      - id: render-ai-check
+        args: [--input, ai/project/skills, --output, .pi/skills, --target, pi]
+```
+
+Run `pre-commit install` in the consumer checkout. The hook checks both selected trees against the Git index before checking rendered output, even on deletion-only commits. It never writes or stages files. Keep both trees inside the checkout, outside `.git` and `__pycache__`.
+
+To replace generated output, run these commands from the consumer root, then review and stage the intended source and output changes:
+
+```bash
+uvx --from 'git+https://github.com/mzizzi/mzizzi-dotfiles.git@<sha>' render-ai --input ai/project/skills --output .claude/skills --target claude
+uvx --from 'git+https://github.com/mzizzi/mzizzi-dotfiles.git@<sha>' render-ai --input ai/project/skills --output .pi/skills --target pi
+```
+
+Alternatively, with `renderer` pointing to the pinned source script and its requirements installed:
 
 ```bash
 python "$renderer" --input ai/project/skills --output .claude/skills --target claude
 python "$renderer" --input ai/project/skills --output .pi/skills --target pi
 ```
 
-Put each template at `<input>/<name>/SKILL.md.j2` and supporting files beside it. Includes resolve from the input root, so `{% include "<name>/_templates/" ~ target ~ ".md.j2" %}` can select target-specific text without emitting the `_templates/` directory. Output is a native skills tree, with no agents, plugin manifests, or package settings. Use bare `Skill("name")` references within the input catalog. Use target-specific text for external skills and agents; the renderer does not check whether they are installed. Project templates have no model aliases.
+Reserve `<input>/_templates/` for shared fragments. Every other top-level directory containing source files needs a `<name>/SKILL.md.j2` entrypoint, even if it only contains scripts. Includes resolve from the input root, so `{% include "<name>/_templates/" ~ target ~ ".md.j2" %}` can select target-specific text without emitting the `_templates/` directory. Output is a native skills tree, with no agents, plugin manifests, or package settings. Use bare `Skill("name")` references within the input catalog. Use target-specific text for external skills and agents; the renderer does not check whether they are installed. Project templates have no model aliases.
+
+Both layouts ignore `__pycache__` directories in source and output. Templates cannot include their contents. A render can remove output caches. A standalone `.pyc` outside a cache is a regular file.
 
 Both layouts render `.j2` files and copy other skill resources unchanged. Set a target block to `false` to omit that resource. Unknown references, references from included resources to omitted resources, unsupported metadata, multiline frontmatter fields, collisions, and symlinks stop generation.
 
@@ -48,7 +72,7 @@ Keep generated text and ownership markers at LF in the worktree. For example, ad
 
 Give copied text files the same checkout line endings in the input and output trees. Mark binary assets explicitly if Git does not detect them as binary.
 
-Use a separate output tree for each harness. Output must not overlap the input or go through a symlink or junction. An absent or empty tree can be generated; a nonempty tree must already have the project ownership marker. The renderer replaces the entire marked tree, including untracked files without sources.
+Use a separate output tree for each harness. Output must not overlap the input or go through a symlink or junction. An absent or empty output tree needs no marker. The same applies if it contains only `__pycache__` directories. Any other tree needs the project ownership marker. The renderer replaces the entire marked tree, including untracked files without sources.
 
 For migration, move skill files to the input and other maintained files outside the output. Move the old output aside in a disposable worktree, then render and review the replacement. Use `--check` in CI or hooks to report drift without writing. If it reports drift, inspect the paths and move any manual files you want to keep out of the output before you render. Neither command stages files; the consumer owns Git policy.
 
@@ -56,9 +80,9 @@ For migration, move skill files to the input and other maintained files outside 
 
 Follow the [hook setup](../README.md#markdown-formatting) to install both hook types. See the [hook configuration](../.pre-commit-config.yaml) for check order and pinned dependencies. The staged renderer check runs only at commit and stops later hooks on failure. No hook stages files or rewrites rendered output.
 
-To run the dotfiles-only staged renderer check directly, run `python ai-renderer/render_ai.py --check-staged`. Plain `--check` compares rendered output without consulting Git; use it for consumer projects.
+Run `python ai-renderer/render_ai.py --check-staged` to check dotfiles directly. Plain `--check` compares rendered output without consulting Git.
 
-The staged check requires relevant tracked files to match the index before checking the rendered package trees. It rejects untracked files at relevant paths, including ignored resources, and unsupported `assume-unchanged` / `skip-worktree` flags on relevant tracked files. See `DOTFILES_STAGED_CHECK_PATHS` in `render_ai.py` for the exact scope. POSIX checks compare executable bits even with `core.filemode=false`; Windows retains the renderer's platform behavior. Unrelated local files are allowed.
+The staged check requires relevant tracked files to match the index before checking the rendered package trees. It rejects untracked files at relevant paths (including ignored resources, except files under `__pycache__`) and unsupported `assume-unchanged` / `skip-worktree` flags on relevant tracked files. See `DOTFILES_STAGED_CHECK_PATHS` in `render_ai.py` for the exact scope. POSIX checks compare executable bits even with `core.filemode=false`; Windows retains the renderer's platform behavior. Unrelated local files are allowed.
 
 Installed hooks may temporarily hide unstaged tracked edits. When run manually, the staged check sees those edits and reports a stage-or-restore error. To run all checks for each hook stage:
 

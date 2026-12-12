@@ -85,6 +85,11 @@ class ProjectSkillTests(unittest.TestCase):
         index_before = index.read_bytes()
         self.cli("--input", self.source, "--output", self.pi, "--target", "pi")
         expected = self.snapshot(self.pi)
+        for root in (self.template.parent, self.pi / SKILL):
+            cache = root / "scripts/__pycache__"
+            cache.mkdir(parents=True)
+            (cache / "invalid.j2").write_bytes(b"\xff")
+        self.render("--check")
         (self.pi / SKILL / "SKILL.md").write_text("Local edit.\n")
         (self.pi / "note.txt").write_text("Untracked note.\n")
         drifted = self.snapshot(self.pi)
@@ -98,15 +103,55 @@ class ProjectSkillTests(unittest.TestCase):
         self.assertEqual(self.snapshot(self.pi), expected)
         self.assertEqual(index.read_bytes(), index_before)
 
-    def test_all_excluded_clears_output_but_empty_input_is_rejected(self):
+    def test_script_only_sibling_requires_entrypoint(self):
         self.render()
         before = self.snapshot(self.pi)
-        excluded = self.template.read_text().replace("claude:\n", "pi: false\nclaude:\n")
-        for path in self.source.glob("*/SKILL.md.j2"):
-            path.unlink()
+        sibling = self.source / "incomplete"
+        (sibling / "scripts").mkdir(parents=True)
+        (sibling / "scripts/run.py").write_text("pass\n")
+        for args in ((), ("--check",)):
+            error = self.render(*args, code=1)
+            self.assertIn(f"{sibling / 'SKILL.md.j2'}: missing SKILL.md.j2", error)
+            self.assertEqual(self.snapshot(self.pi), before)
+
+    def test_template_cannot_generate_git_metadata(self):
+        self.template.with_name(".git.j2").write_text("Not a resource.")
+        self.assertIn("cannot generate Git metadata", self.render(code=1))
+        self.assertFalse(self.pi.exists())
+
+    def test_shared_fragments_and_nested_resources(self):
+        shared = self.source / "_templates"
+        shared.mkdir()
+        (shared / "body.j2").write_text("Shared {{ target }} text.\n")
+        nested = self.template.parent / "references/SKILL.md.j2"
+        nested.parent.mkdir()
+        nested.write_text('{% include "_templates/body.j2" %}')
+        self.render()
+        self.assertEqual((self.pi / SKILL / "references/SKILL.md").read_text(), "Shared pi text.\n")
+        self.assertFalse((self.pi / "_templates").exists())
+
+    def test_deleted_skill_with_nested_cache_is_removed(self):
+        self.render(target="claude")
+        deleted = self.source / CLAUDE_ONLY
+        (deleted / "SKILL.md.j2").unlink()
+        cache = deleted / "scripts/__pycache__"
+        cache.mkdir(parents=True)
+        (cache / "module.pyc").write_bytes(b"cache")
+        self.assertIn("stale:", self.render("--check", target="claude", code=1))
+        self.render(target="claude")
+        self.assertFalse((self.claude / CLAUDE_ONLY).exists())
+
+    def test_empty_input_is_rejected(self):
+        self.render()
+        before = self.snapshot(self.pi)
+        for name in (SKILL, CLAUDE_ONLY):
+            shutil.rmtree(self.source / name)
         self.assertIn("no project skill sources", self.render(code=1))
         self.assertEqual(self.snapshot(self.pi), before)
-        self.template.write_text(excluded)
+
+    def test_all_excluded_clears_output(self):
+        self.render()
+        shutil.rmtree(self.template.parent)
         self.render()
         self.assertEqual(list(self.pi.iterdir()), [self.pi / MARKER])
         self.render("--check")
@@ -114,6 +159,9 @@ class ProjectSkillTests(unittest.TestCase):
     def test_bad_references_templates_and_collisions_preserve_output(self):
         self.render()
         (self.pi / "output-only.md.j2").write_text("Not input.\n")
+        cache = self.source / "__pycache__"
+        cache.mkdir()
+        (cache / "body.j2").write_text("Not input.\n")
         before = self.snapshot(self.pi)
         for body, error in (
             ('{{ Skill("missing") }}', "unknown skill"),
@@ -122,6 +170,7 @@ class ProjectSkillTests(unittest.TestCase):
             ('{{ Agent("external") }}', "unknown agent"),
             ("{{ models.sol }}", "has no attribute 'sol'"),
             ('{% include "output-only.md.j2" %}', "output-only.md.j2"),
+            ('{% include "__pycache__/body.j2" %}', "__pycache__/body.j2"),
         ):
             with self.subTest(body=body):
                 self.template.write_text(f"---\ndescription: Example.\n---\n{body}\n")
@@ -213,7 +262,9 @@ class ProjectSkillTests(unittest.TestCase):
             self.assertTrue(contains_tree(self.source, alias / "new"))
 
     def test_unowned_nonempty_output_is_not_replaced(self):
-        self.pi.mkdir(parents=True)
+        cache = self.pi / "__pycache__"
+        cache.mkdir(parents=True)
+        (cache / "arbitrary.txt").write_text("Disposable.\n")
         manual = self.pi / "keep.txt"
         manual.write_bytes(b"Keep.\n")
         before = self.snapshot(self.pi)
@@ -221,6 +272,7 @@ class ProjectSkillTests(unittest.TestCase):
             self.assertIn("unowned output", self.render(*args, code=1))
             self.assertEqual(self.snapshot(self.pi), before)
         manual.unlink()
+        self.assertIn("missing:", self.render("--check", code=1))
         self.render()
         self.assertTrue((self.pi / MARKER).is_file())
 

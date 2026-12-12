@@ -2,7 +2,7 @@ import shutil
 import subprocess
 
 from git_fixture import GitFixture
-from renderer_test_support import REPO, snapshot_files
+from renderer_test_support import REPO, VENDORED, rendered_markdown, snapshot_files
 from render_ai import build
 
 
@@ -72,6 +72,7 @@ class InstalledHookTests(GitFixture):
         self.git("add", "-A")
         self.commit("Full authored and rendered corpus")
         before = self.snapshot()
+        checked = rendered_markdown(self.repo) - VENDORED
         for stage in ("pre-commit", "pre-push"):
             result = subprocess.run(
                 [self.pre_commit, "run", "--all-files", "--hook-stage", stage, "--verbose"],
@@ -79,7 +80,7 @@ class InstalledHookTests(GitFixture):
             )
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)
-            self.assertIn("Linting: 71 files", output)
+            self.assertIn(f"Linting: {len(checked)} files", output)
             self.assertIn("Summary: 0 issues in 0 files", output)
         after = self.snapshot()
         self.assertEqual(after[0], before[0])
