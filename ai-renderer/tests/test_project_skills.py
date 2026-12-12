@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 from renderer_test_support import RENDERER, snapshot_files
 from render_ai import MARKER, Layout, RenderError, Target, build_targets, check_windows_path, contains_tree
 
@@ -77,6 +79,25 @@ class ProjectSkillTests(unittest.TestCase):
                 if os.name != "nt":
                     self.assertEqual(stat.S_IMODE(copied.stat().st_mode), 0o755)
                 self.render("--check", target=target)
+
+    def test_claude_skill_model_and_effort_are_target_specific(self):
+        metadata = "description: Example.\nclaude:\n  model: sonnet\n  effort: high\n"
+        self.template.write_text(f"---\n{metadata}---\n")
+        (self.source / CLAUDE_ONLY / "SKILL.md.j2").write_text(f"---\n{metadata}pi: false\n---\n")
+
+        for target, root in (("claude", self.claude), ("pi", self.pi)):
+            with self.subTest(target=target):
+                self.render(target=target)
+                for name in (SKILL, CLAUDE_ONLY):
+                    skill = root / name
+                    if target == "pi" and name == CLAUDE_ONLY:
+                        self.assertFalse(skill.exists())
+                        continue
+                    expected = {"name": name, "description": "Example."}
+                    if target == "claude":
+                        expected.update(model="sonnet", effort="high")
+                    frontmatter = (skill / "SKILL.md").read_text().split("---", 2)[1]
+                    self.assertEqual(yaml.safe_load(frontmatter), expected)
 
     def test_check_reports_drift_and_repair_does_not_stage_output(self):
         subprocess.run(["git", "init", "--quiet"], cwd=self.repo, check=True)
