@@ -33,7 +33,7 @@ class AgentTests(unittest.TestCase):
         build(self.repo)
         cases = (
             ("pragmatic-reviewer", ASTRA, "medium"),
-            ("standard", SOL, "high"),
+            ("standard", ASTRA, "medium"),
             ("complex", ASTRA, "high"),
             ("simple", SOL, "high"),
         )

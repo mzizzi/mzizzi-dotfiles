@@ -31,7 +31,7 @@ const sol = `openai-codex/${models.sol}`;
 const astra = `openai-codex/${models.astra}`;
 const expectedAgents = [
   ["pragmatic-reviewer", astra, "medium"],
-  ["standard", sol, "high"],
+  ["standard", astra, "medium"],
   ["complex", astra, "high"],
   ["simple", sol, "high"],
   ["delegator", sol, "high"],

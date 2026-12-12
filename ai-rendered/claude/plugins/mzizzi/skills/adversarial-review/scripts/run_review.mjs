@@ -39,8 +39,8 @@ if (prepared) {
         prompt: prepared.prompt,
         sandbox: "read-only",
         outputSchema: prepared.outputSchema,
-        model: prepared.model,
-        effort: prepared.effort
+        model: prepared.model ?? "gpt-6.3-astra",
+        effort: prepared.effort ?? "high"
       });
       const outcome = result.status !== 0 || !result.finalMessage
         ? unavailable(result.error?.message || result.stderr || "Codex returned no report.")

@@ -143,8 +143,8 @@ test("model and effort forwarding do not leak into focus", () => {
 test("defaults and target-specific delivery preserve the same outcome schema", () => {
   const r = run(["--files", "target.md"]);
   assert.deepEqual(r.prepared.outputSchema, outputSchema);
-  assert.equal(r.prepared.model, native ? "openai-codex/{{ models.astra }}" : undefined);
-  assert.equal(r.prepared.effort, native ? "high" : undefined);
+  assert.equal(r.prepared.model, native ? "openai-codex/{{ models.astra }}" : "{{ models.astra }}");
+  assert.equal(r.prepared.effort, "high");
   assert.match(r.prepared.prompt, /Review without changing target files/);
   assert.match(r.prepared.prompt, /status `unavailable`/);
   assert.equal(r.prepared.prompt.includes("Your final action must call structured_output"), native);
