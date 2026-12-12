@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=66.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mzizzi-render-ai"
+version = "0.1.0"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.scripts]
+render-ai = "render_ai:installed_main"
+
+[tool.setuptools]
+package-dir = {"" = "ai-renderer"}
+py-modules = ["render_ai"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["ai-renderer/requirements.txt"]}

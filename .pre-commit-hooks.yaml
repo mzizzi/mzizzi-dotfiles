@@ -1,0 +1,7 @@
+- id: render-ai-check
+  name: Check staged project skills
+  entry: render-ai --check-staged
+  language: python
+  stages: [pre-commit]
+  pass_filenames: false
+  always_run: true

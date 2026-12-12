@@ -154,6 +154,20 @@ class RendererTests(unittest.TestCase):
             '# Example skill document\n\nSee the `renderer-example` skill.\n',
         )
 
+    def test_package_caches_are_not_resources_or_drift(self):
+        for parent in (self.source.parent, self.source):
+            cache = parent / "__pycache__"
+            cache.mkdir(exist_ok=True)
+            (cache / "ignored.txt").write_text("Not a resource.\n")
+        build(self.repo)
+        for target in Target:
+            output = self.skill_output(target)
+            self.assertFalse((output / "__pycache__").exists())
+            cache = output / "references/__pycache__"
+            cache.mkdir()
+            (cache / "ignored.txt").write_text("Not drift.\n")
+        self.assertEqual(build(self.repo, check=True), [])
+
     def test_literal_resources_binary_and_script_mode(self):
         (self.source / "asset.bin").write_bytes(b"\x00\xff{{ untouched }}\r\n")
         script = self.source / "run.sh"
@@ -274,17 +288,15 @@ class RendererTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "Symlink creation needs privileges on Windows")
     def test_source_and_output_symlinks_are_rejected(self):
-        link = self.source / "link"
-        link.symlink_to(self.template)
-        with self.assertRaisesRegex(RenderError, "source symlinks"):
-            build(self.repo)
-        link.unlink()
         build(self.repo)
-        link = self.skill_output() / "link"
-        link.symlink_to(self.template)
-        with self.assertRaisesRegex(RenderError, "output symlinks"):
-            build(self.repo)
-        link.unlink()
+        for root, label in ((self.source, "source"), (self.skill_output(), "output")):
+            for name, destination in (("link", self.template), ("__pycache__", self.source)):
+                with self.subTest(label=label, name=name):
+                    link = root / name
+                    link.symlink_to(destination, target_is_directory=destination.is_dir())
+                    with self.assertRaisesRegex(RenderError, f"{label} symlinks"):
+                        build(self.repo)
+                    link.unlink()
         shutil.rmtree(self.repo / "ai-rendered")
         external = self.repo / "external"
         external.mkdir()

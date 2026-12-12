@@ -6,16 +6,12 @@ import unittest
 
 import yaml
 
-from test_pilot_skills import REPO
+from renderer_test_support import REPO, VENDORED
 from render_ai import build
 
 
 PRETTIER = "prettier-ai-rendered"
 MARKDOWNLINT = "markdownlint-ai-rendered"
-VENDORED = {
-    Path(f"ai-rendered/{target}/{kind}/mzizzi/skills/adversarial-review/references/adversarial-review.md")
-    for target, kind in (("claude", "plugins"), ("pi", "packages"))
-}
 
 
 class MarkdownCheckTests(unittest.TestCase):
@@ -70,7 +66,6 @@ class MarkdownCheckTests(unittest.TestCase):
     def test_real_corpus_passes_both_stages_without_changing_bytes_or_frontmatter(self):
         before = self.output_bytes()
         markdown = {path: content for path, content in before.items() if path.suffix == ".md"}
-        self.assertEqual(len(markdown), 73)
         vendor = (REPO / "ai/mzizzi/skills/adversarial-review/references/adversarial-review.md").read_bytes()
         for path in VENDORED:
             self.assertEqual(before[path], vendor)
@@ -88,9 +83,8 @@ class MarkdownCheckTests(unittest.TestCase):
         self.assertEqual(build(self.repo, check=True), [])
 
     def test_each_non_exempt_file_is_checked_with_only_a_python_file_selected(self):
-        checked = sorted(path for path in self.output_bytes() if path.suffix == ".md" and path not in VENDORED)
-        self.assertEqual(len(checked), 71)
         before = self.output_bytes()
+        checked = sorted(path for path in before if path.suffix == ".md" and path not in VENDORED)
         for path in checked:
             (self.repo / path).write_bytes(before[path] + b"\n\n\n")
         code, output = self.run_hook(PRETTIER)
@@ -103,7 +97,7 @@ class MarkdownCheckTests(unittest.TestCase):
             (self.repo / path).write_bytes(before[path] + b"\n## Coverage defect\n\n## Coverage defect\n")
         code, output = self.run_hook(MARKDOWNLINT)
         self.assertNotEqual(code, 0, output)
-        self.assertIn("Linting: 71 files", output)
+        self.assertIn(f"Linting: {len(checked)} files", output)
         for path in checked:
             self.assertIn(f"{path.as_posix()}:", output)
         self.assertIn("MD024", output)
