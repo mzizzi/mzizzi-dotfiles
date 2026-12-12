@@ -26,9 +26,11 @@ Keep referencing the plan by its Step 0 absolute path. Entering a worktree chang
 
 Create exactly one task per in-scope phase, then one for review passes and one for the summary. Use phase titles without hand-written task numbers; descriptions point to the plan.
 
-Use two messages: all `TaskCreate` calls, then all `TaskUpdate` calls that chain each task after its predecessor with `addBlockedBy`. Keep exactly one item in progress. Update completion alongside the next task's first action; leave unrelated tasks alone.
+Use two messages: all `TaskCreate` calls, then all `TaskUpdate` calls that chain each task after its predecessor with `addBlockedBy`. Keep exactly one item in progress. Leave unrelated tasks alone.
 
 Complete satisfied phases with a short reason. If blocked, record the reason and leave unfinished work pending. Do not finish with pending tasks unless the workflow genuinely stops.
+
+For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` to mark it `completed` as soon as it finishes. Immediately call `TaskUpdate` again with the same task ID and `status: "deleted"` before starting the next task.
 
 ## Step 3: Implement
 
@@ -65,3 +67,5 @@ The user can read the diff and the plan themselves, so cover what they need to d
 - What's left, if this was a subset of a larger plan.
 
 **Always** include a **Follow-ups added this round** section: every follow-up the passes recorded into the plan, with its short title and a one-line gist, even if there's only one. If you recorded none, say "No follow-ups added this round" — its absence should never be ambiguous.
+
+**Final task cleanup:** Before sending the summary, complete and delete the summary task. Run `TaskList` and delete any remaining completed tasks from this run. Leave unfinished and unrelated tasks alone.

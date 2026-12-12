@@ -56,10 +56,12 @@ The chain puts the run's order in the list while changing it is still free.
 
 **Status discipline:**
 
-- Bookkeeping never gets its own turn. A completion rides in the same message as the next item's first tool call, alongside that item's in-progress mark. An update travels alone only when the run is ending.
+- Start the next task only after you clear its completed predecessor.
 - Exactly one of _this run's_ items in progress at a time; complete each as it's done, never in a batch at the end. Unrelated tasks already in the session get left alone.
 - Never end the turn with this run's items pending unless the run genuinely stopped short — redirected, aborted, or blocked (failing verification, an unavailable dependency, an unresolvable tool error). Annotate the current item with the blocker and leave it and everything downstream pending; pending is the honest state for unfinished work.
-- A step that becomes moot (a phase turns out to be already satisfied by existing code, so there is nothing to write) gets a short reason appended and is marked completed — not deleted, not left pending. Blocked is pending; moot is completed.
+- If existing code already satisfies a phase, note why in the summary and complete the task.
+
+For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` to mark it `completed` as soon as it finishes. Immediately call `TaskUpdate` again with the same task ID and `status: "deleted"` before starting the next task.
 
 ## Step 3: Implement
 
@@ -98,3 +100,5 @@ The user can read the diff and the plan themselves, so cover what they need to d
 - What's left, if this was a subset of a larger plan.
 
 **Always** include a **Follow-ups added this round** section: every follow-up the passes recorded into the plan, with its short title and a one-line gist, even if there's only one. If you recorded none, say "No follow-ups added this round" — its absence should never be ambiguous.
+
+**Final task cleanup:** Before sending the summary, complete and delete the summary task. Run `TaskList` and delete any remaining completed tasks from this run. Leave unfinished and unrelated tasks alone.
