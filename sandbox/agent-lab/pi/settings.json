@@ -2,6 +2,12 @@
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "high",
+  "retry": {
+    "enabled": true,
+    "maxRetries": 19,
+    "baseDelayMs": 2000,
+    "maxAgentDelayMs": 60000
+  },
   "packages": [
     "git:github.com/nicobailon/pi-web-access@322e44fafc1aaa691779cdf2116584e67edd7645",
     "git:github.com/nicobailon/pi-subagents@52e68e9ef0e563d5c97b28519f9999f1b5fbbbea",
