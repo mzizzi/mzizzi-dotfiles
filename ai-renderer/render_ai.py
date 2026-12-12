@@ -69,6 +69,8 @@ TARGET_FIELDS = {
         "user-invocable": bool,
         "argument-hint": str,
         "allowed-tools": str,
+        "model": str,
+        "effort": str,
     },
     Target.PI: {"disable-model-invocation": bool},
 }
