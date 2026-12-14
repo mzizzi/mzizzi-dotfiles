@@ -2,6 +2,7 @@
   "name": "mzizzi-ai",
   "private": true,
   "dependencies": {
+    "croner": "11.0.1",
     "pi-code": "1.10.2"
   },
   "pi": {
