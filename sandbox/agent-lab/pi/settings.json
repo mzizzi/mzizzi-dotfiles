@@ -2,6 +2,12 @@
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "high",
+  "enabledModels": [
+    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6.3-astra",
+    "openai-codex/gpt-6-luna",
+    "openai-codex/gpt-6.1-terra"
+  ],
   "retry": {
     "enabled": true,
     "maxRetries": 19,
@@ -15,5 +21,11 @@
   ],
   "pi-codex-usage": {
     "usageMode": "used"
+  },
+  "subagents": {
+    "modelScope": {
+      "enforce": true,
+      "allow": ["scoped"]
+    }
   }
 }
