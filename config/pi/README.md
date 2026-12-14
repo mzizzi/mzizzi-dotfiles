@@ -46,6 +46,21 @@ Completed tasks remain until `TaskUpdate` removes them with `status: "deleted"`.
 
 Do not load upstream `pi-tasks` alongside this extension; their tool names overlap. The existing setup command installs all local extensions.
 
+## Cron
+
+`extensions/cron/` adds `CronCreate({cron, prompt, recurring = true})`, `CronList({})`, and `CronDelete({id})`, with the same parameters as Claude's tools. A job sends its prompt to the session that created it. Schedules use 5-field cron in local time, parsed by [croner](https://github.com/Hexagon/croner). `recurring: false` runs the prompt once, at the next match, and deletes the job.
+
+A prompt appears as a user message. `/skill:name`, prompt templates, and extension commands work in it; built-in commands such as `/compact` do not.
+
+- **Busy session:** A due prompt waits until the session has been idle for about a second. Each job has at most one waiting prompt, and its runs that come due during the wait are skipped. Jobs that are due together run one turn at a time.
+- **Reload and resume:** Pi session entries store the jobs by session ID, so `/reload` and resuming the same session restore them. `/tree` does not change them.
+- **Pi closed:** Jobs do not run. On resume, a recurring job continues at its next match. A one-shot job whose time passed does not run; Pi shows a warning with its prompt and deletes it.
+- **New sessions, forks, and subagents:** These start with no jobs. Runs without a UI (`pi -p`, JSON mode) cannot create jobs and do not run saved ones.
+- **Worktree switches:** `EnterWorktree` and `ExitWorktree` replace the session, so its jobs stop, including a waiting prompt. Create them again after the switch. The old session keeps its saved jobs and runs them if you resume it. A prompt that starts before a switch finishes cancels the switch, like other new input.
+- **Limits:** A session holds up to 50 jobs. After system sleep or a clock change, a due prompt can be up to a minute late. Two Pi processes that open the same session both run its jobs.
+
+`setup-pi.sh` installs croner with the root dependencies and links the extension.
+
 ## Worktrees (interactive pilot)
 
 `extensions/worktree/` adds `EnterWorktree({path})` and `ExitWorktree({action:"keep"})`. It enters existing registered worktrees, including dirty and detached checkouts. The tool schemas advertise only these supported arguments; `name`, removal, and discard requests remain unsupported. It never creates, cleans, or removes a checkout or branch. Git policy stays in the skills.
@@ -84,7 +99,9 @@ Run from the repository root:
 node --test config/pi/tests/*.test.mjs sandbox/agent-lab/tests/*.test.mjs
 ```
 
-Worktree runtime tests find the installed `pi` CLI. Without Pi they report a skip; set `PI_WORKTREE_HOST` to its `dist/index.js` to check another installation. An explicit invalid host path fails the suite.
+Worktree and cron runtime tests find the installed `pi` CLI. Without Pi they report a skip; set `PI_WORKTREE_HOST` to its `dist/index.js` to check another installation. An explicit invalid host path fails the suite.
+
+Cron tests that use croner need the root dependencies and report a skip without them. Install them with `npm ci --omit=dev --legacy-peer-deps`.
 
 The opt-in Claude rules package test needs `pi` on `PATH`, Python 3 with pseudo-terminal support, GitHub and npm access, and a full candidate commit SHA. For rollout verification, use the installed Pi in each target environment. A standalone install of the same version does not count.
 
