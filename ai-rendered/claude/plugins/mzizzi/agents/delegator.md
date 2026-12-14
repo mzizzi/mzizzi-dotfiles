@@ -3,6 +3,7 @@ name: delegator
 description: Use to orchestrate work across many agents
 model: opus
 effort: medium
+autoCompactWindow: 400000
 disallowedTools: Artifact
 experimental: {cacheTtl: 1h}
 ---

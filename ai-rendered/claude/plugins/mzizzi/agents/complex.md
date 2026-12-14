@@ -3,6 +3,7 @@ name: complex
 description: Use this agent for difficult tasks, ambiguous problems, complex debugging and coding, system design, or as an advisor when other agents get stuck on a task.
 model: fable
 effort: medium
+autoCompactWindow: 400000
 disallowedTools: Artifact
 ---
 

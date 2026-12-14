@@ -76,7 +76,9 @@ TARGET_FIELDS = {
 }
 
 AGENT_FIELDS = {
-    Target.CLAUDE: {"model": str, "effort": str, "disallowedTools": str, "experimental": dict},
+    Target.CLAUDE: {
+        "model": str, "effort": str, "disallowedTools": str, "autoCompactWindow": int, "experimental": dict,
+    },
     Target.PI: {
         "model": str, "thinking": str,
         "advertise": bool, "defaultContext": str, "systemPromptMode": str,
@@ -84,6 +86,8 @@ AGENT_FIELDS = {
         "allowNestedSubagents": bool, "tools": str, "acceptanceRole": str,
     },
 }
+# Claude Code ignores a smaller subagent autoCompactWindow.
+MIN_AUTO_COMPACT_WINDOW = 100_000
 AGENT_CHOICES = {
     (Target.CLAUDE, "effort"): {"low", "medium", "high", "xhigh", "max"},
     (Target.PI, "thinking"): {"off", "minimal", "low", "medium", "high", "xhigh", "max"},
@@ -241,6 +245,8 @@ def parse_resource(text, resource, target):
                 if key == "experimental":
                     if value.keys() != {"cacheTtl"} or not isinstance(value["cacheTtl"], str) or not value["cacheTtl"].strip():
                         raise RenderError("claude.experimental must contain only a nonempty cacheTtl string")
+                if key == "autoCompactWindow" and value < MIN_AUTO_COMPACT_WINDOW:
+                    raise RenderError(f"claude.autoCompactWindow must be at least {MIN_AUTO_COMPACT_WINDOW}")
                 choices = AGENT_CHOICES.get((metadata_target, key))
                 if choices is not None and value not in choices:
                     raise RenderError(f"{metadata_target}.{key} must be one of {', '.join(sorted(choices))}")

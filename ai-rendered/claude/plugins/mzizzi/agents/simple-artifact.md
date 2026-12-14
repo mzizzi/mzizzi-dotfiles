@@ -3,6 +3,7 @@ name: simple-artifact
 description: The `simple` agent with the Artifact tool. Use for well-scoped sub-agent tasks that publish a Claude Artifact (claude.ai page); other sub-agents have no Artifact tool.
 model: sonnet
 effort: high
+autoCompactWindow: 400000
 ---
 
 - Use the `mzizzi:development-preferences` skill prior to doing any coding work

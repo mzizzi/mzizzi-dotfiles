@@ -103,6 +103,15 @@ class AgentTests(unittest.TestCase):
         )
         self.assertNotIn("Artifact", self.output(Target.PI, "delegator").read_text())
 
+    def test_claude_agents_compact_at_400k(self):
+        build(self.repo)
+        agents = sorted(self.output(Target.CLAUDE).parent.glob("*.md"))
+        self.assertEqual(len(agents), 7)
+        for path in agents:
+            with self.subTest(agent=path.stem):
+                self.assertEqual(yaml.safe_load(path.read_text().split("---", 2)[1])["autoCompactWindow"], 400000)
+        self.assertNotIn("autoCompactWindow", self.output(Target.PI).read_text())
+
     def test_adversarial_reviewer_is_pi_only_with_explicit_tools(self):
         build(self.repo)
         self.assertFalse(self.output(Target.CLAUDE, "adversarial-reviewer").exists())
@@ -142,6 +151,9 @@ class AgentTests(unittest.TestCase):
             "pi:\n  acceptanceRole: reviewer",
             "claude:\n  experimental:\n    unknown: 1h",
             "claude:\n  experimental:\n    cacheTtl: false",
+            "claude:\n  autoCompactWindow: 99999",
+            "claude:\n  autoCompactWindow: 400k",
+            "claude:\n  autoCompactWindow: true",
             "pi:\n  model: |\n    First line.\n    Second line.",
         ):
             with self.subTest(field=field):

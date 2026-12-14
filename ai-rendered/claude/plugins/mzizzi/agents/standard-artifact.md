@@ -3,6 +3,7 @@ name: standard-artifact
 description: The `standard` agent with the Artifact tool. Use for sub-agent tasks that publish a Claude Artifact (claude.ai page); other sub-agents have no Artifact tool.
 model: opus
 effort: medium
+autoCompactWindow: 400000
 ---
 
 Think rigorously. Weigh alternatives and tradeoffs, look for the failure modes and edge cases a quicker pass would miss, and justify your conclusions.
