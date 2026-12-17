@@ -1,6 +1,6 @@
 ---
 name: complex
-description: Use only when the user explicitly asks for this agent, or when `standard` already tried the task and failed. Handles difficult tasks, ambiguous problems, complex debugging and coding, and system design.
+description: Use only when the user or a skill explicitly asks for this agent, or when `standard` already tried the task and failed. Handles difficult tasks, ambiguous problems, complex debugging and coding, and system design.
 model: fable
 effort: medium
 autoCompactWindow: 400000

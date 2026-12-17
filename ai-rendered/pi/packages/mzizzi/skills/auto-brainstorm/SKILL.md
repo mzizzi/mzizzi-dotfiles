@@ -1,6 +1,6 @@
 ---
 name: auto-brainstorm
-description: 'Run a brainstorm with no human in the loop: one long-lived agent, `mzizzi.standard` by default, answers the interview questions in the user''s place, and the decisions are saved as brainstorm.md. Use when the user asks for an auto-brainstorm, an unattended brainstorm, or to brainstorm against a reviewer agent instead of answering the questions themselves.'
+description: 'Run a brainstorm with no human in the loop: one long-lived agent, `mzizzi.complex` by default, answers the interview questions in the user''s place, and the decisions are saved as brainstorm.md. Use when the user asks for an auto-brainstorm, an unattended brainstorm, or to brainstorm against a reviewer agent instead of answering the questions themselves.'
 disable-model-invocation: false
 ---
 
@@ -12,7 +12,7 @@ Run the `brainstorm` skill with an interviewee agent instead of the user. This s
 
 Read and follow the `brainstorm` skill from `<skill-dir>/../brainstorm/SKILL.md` with arguments `<the arguments this skill was given, without --agent or --max-reviews>`.
 
-`--agent=<name>` is the agent type of the interviewee. It defaults to the `mzizzi.standard` agent.
+`--agent=<name>` is the agent type of the interviewee. It defaults to the `mzizzi.complex` agent.
 
 `--max-reviews=<n>` is the **review limit**: the most reviews by the `mzizzi.pragmatic-reviewer` agent the saved document gets. It defaults to 2.
 

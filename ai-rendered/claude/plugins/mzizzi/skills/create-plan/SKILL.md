@@ -63,7 +63,7 @@ Loop until `## Open Questions` is empty, at most 3 rounds:
 1. Settle the questions the research clearly answers, and tell the user what you decided and why.
 2. Put the rest to the decider in one batch, each question with 2–4 concrete options and your recommendation:
    - By default, ask the user with AskUserQuestion.
-   - With `--non-interactive`, send them to one `mzizzi:standard` agent along with `<target file path>`. Its answers are the decisions.
+   - With `--non-interactive`, send them to one `mzizzi:complex` agent along with `<target file path>`. Its answers are the decisions.
 3. Write each decision into the plan where its question arose. Add any new questions a decision raises; check facts with a targeted lookup, not a new research pass.
 
 Delete the section once it is empty. Questions still open after 3 rounds stay in the plan: they are genuinely unresolved and may block implementation.
