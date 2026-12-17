@@ -31,7 +31,7 @@ class PluginPortTests(unittest.TestCase):
                 claude_metadata, claude_body = skill_document(claude_skills / name / "SKILL.md")
                 description = claude_metadata["description"]
                 if name == "auto-brainstorm":
-                    description = description.replace("mzizzi:complex", "mzizzi.complex")
+                    description = description.replace("mzizzi:standard", "mzizzi.standard")
                 self.assertEqual(metadata, {
                     "name": name,
                     "description": description,

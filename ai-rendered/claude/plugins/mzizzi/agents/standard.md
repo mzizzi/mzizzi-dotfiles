@@ -1,6 +1,6 @@
 ---
 name: standard
-description: Default coding agent. Good at reasoning, debugging, coding, and orchestration. Step up to `complex` for the most critical or long-horizon work.
+description: Default coding agent. Good at reasoning, debugging, coding, and orchestration. Use `complex` only when the user asks for it or `standard` already failed the task.
 model: opus
 effort: medium
 autoCompactWindow: 400000

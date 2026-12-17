@@ -67,7 +67,7 @@ Where it holds, it goes in the document header as the finding that frames everyt
 
 Rank by evidence first — frequency, severity, and denominator are already determined by the analyst reports and need no design pass. Cut to a shortlist a little above the cap.
 
-Only then spawn `mzizzi:complex` agents against the shortlist, batched rather than one per finding. Designing fixes for findings that are about to be cut buys work on the slowest tier and throws it away.
+Only then spawn `mzizzi:standard` agents against the shortlist, batched rather than one per finding. Designing fixes for findings that are about to be cut throws that work away.
 
 A fix must delete text, delete machinery, or move a decision into code, with a hard bias toward **less** prompt text and machinery. Rewriting a rule that has already failed is not a fix — it's another copy of it. Where a rule is genuinely absent rather than ignored, adding one is defensible, but say why this one will hold when the earlier ones didn't.
 

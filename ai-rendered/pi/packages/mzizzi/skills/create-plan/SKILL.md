@@ -67,7 +67,7 @@ Loop until `## Open Questions` is empty, at most 3 rounds:
 1. Settle the questions the research clearly answers, and tell the user what you decided and why.
 2. Put the rest to the decider in one batch, each question with 2–4 concrete options and your recommendation:
    - By default, ask the user with the available interactive question tool; if none exists, write the question with numbered options and stop for the reply.
-   - With `--non-interactive`, send them to the `mzizzi.complex` agent with `subagent({ agent: "mzizzi.complex", task: "<absolute target file path and all unresolved questions>", async: true, options: { context: "fresh" } })`. Wait for native completion. Its answers are the decisions. If the decider fails, report the blocker and stop; do not ask a missing human or invent its answers.
+   - With `--non-interactive`, send them to the `mzizzi.standard` agent with `subagent({ agent: "mzizzi.standard", task: "<absolute target file path and all unresolved questions>", async: true, options: { context: "fresh" } })`. Wait for native completion. Its answers are the decisions. If the decider fails, report the blocker and stop; do not ask a missing human or invent its answers.
 3. Write each decision into the plan where its question arose. Add any new questions a decision raises; check facts with a targeted lookup, not a new research pass.
 
 Delete the section once it is empty. Questions still open after 3 rounds stay in the plan: they are genuinely unresolved and may block implementation.

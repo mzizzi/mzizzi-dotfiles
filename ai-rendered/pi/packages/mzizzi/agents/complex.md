@@ -1,6 +1,6 @@
 ---
 name: complex
-description: Use this agent for difficult tasks, ambiguous problems, complex debugging and coding, system design, or as an advisor when other agents get stuck on a task.
+description: Use only when the user explicitly asks for this agent, or when `standard` already tried the task and failed. Handles difficult tasks, ambiguous problems, complex debugging and coding, and system design.
 package: mzizzi
 model: openai-codex/gpt-6.3-astra
 thinking: high
