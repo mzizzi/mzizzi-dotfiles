@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,11 +49,25 @@ const list = { type: "toolCall", id: "list", name: "ls", arguments: {} };
 function run(t, turns, options = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "pi-output-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const agentDir = join(cwd, ".pi", "agent");
+  const extensions = join(agentDir, "extensions");
+  mkdirSync(extensions, { recursive: true });
+  const installed = join(extensions, "structured-output.js");
+  symlinkSync(resolve("config/pi/extensions/structured-output.js"), installed);
   const schemaPath = options.schemaPath ?? "schema.json";
   const outputPath = options.outputPath ?? "out.json";
   const output = resolve(cwd, outputPath);
   const log = join(cwd, "requests.jsonl");
   const flags = [];
+  if (!options.discover) {
+    flags.push(
+      "--no-extensions",
+      "--extension",
+      installed,
+      "--tools",
+      options.tools ?? "read,grep,find,ls,structured_output",
+    );
+  }
   if (options.schemaPath !== null) {
     writeFileSync(
       resolve(cwd, schemaPath),
@@ -65,8 +80,6 @@ function run(t, turns, options = {}) {
     flags.push("--structured-output-file", outputPath);
   }
   if (options.compaction) {
-    const agentDir = join(cwd, ".pi", "agent");
-    mkdirSync(agentDir, { recursive: true });
     writeFileSync(
       join(agentDir, "settings.json"),
       JSON.stringify({ compaction: options.compaction }),
@@ -78,17 +91,12 @@ function run(t, turns, options = {}) {
       ...(options.json ? ["--mode", "json"] : ["-p"]),
       "--offline",
       "--no-session",
-      "--no-extensions",
       "--no-context-files",
-      "--extension",
-      resolve("config/pi/optional/structured-output.js"),
+      ...flags,
       "--extension",
       resolve("config/pi/tests/fixtures/structured-output-provider.js"),
       "--model",
       "output-fixture/local",
-      "--tools",
-      options.tools ?? "read,grep,find,ls,structured_output",
-      ...flags,
       "Submit the result.",
     ],
     {
@@ -115,6 +123,33 @@ function run(t, turns, options = {}) {
   };
 }
 
+cliTest("discovery without flags leaves an ordinary print run alone", (t) => {
+  const turns = [{ content: [{ type: "text", text: "Ordinary answer." }] }];
+  const result = run(t, turns, {
+    discover: true,
+    schemaPath: null,
+    outputPath: null,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.trim(), "Ordinary answer.");
+  assert.equal(result.output, undefined);
+  assert.equal(result.requests.length, 1);
+  const { registered, tools, systemPrompt } = result.requests[0];
+  assert.ok(!registered.includes("structured_output"));
+  assert.ok(!tools.some((tool) => tool.name === "structured_output"));
+  assert.doesNotMatch(systemPrompt, /structured_output/);
+});
+
+cliTest("discovery with both flags enables structured output", (t) => {
+  const result = run(t, [submit(payload)], { discover: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.requests.length, 1);
+  assert.match(result.requests[0].systemPrompt, /structured_output/);
+  assert.deepEqual(JSON.parse(result.output), payload);
+});
+
 cliTest(
   "the isolated CLI submits exactly the declared arguments without a follow-up",
   (t) => {
@@ -122,7 +157,7 @@ cliTest(
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.output), payload);
     assert.equal(result.requests.length, 1);
-    const tools = result.requests[0];
+    const { tools } = result.requests[0];
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
       "find",
       "grep",
@@ -246,8 +281,16 @@ cliTest(
 );
 
 for (const [label, options, diagnostic = /structured_output:/] of [
-  ["missing schema path", { schemaPath: null }],
-  ["missing output path", { outputPath: null }],
+  [
+    "missing schema path",
+    { discover: true, schemaPath: null },
+    /--structured-output-schema requires a path/,
+  ],
+  [
+    "missing output path",
+    { discover: true, outputPath: null },
+    /--structured-output-file requires a path/,
+  ],
   ["missing output directory", { outputPath: "missing/out.json" }],
   ["malformed JSON", { source: "{" }],
   [

@@ -9,18 +9,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import Ajv2020 from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 
 const SCHEMA_FLAG = "structured-output-schema";
 const FILE_FLAG = "structured-output-file";
 const TOOL_NAME = "structured_output";
 
-function requiredPath(pi, name) {
-  const path = pi.getFlag(name);
+function requirePath(name, path) {
   if (typeof path !== "string" || !path.trim())
     throw new Error(`--${name} requires a path.`);
-  return path;
 }
 
 // JSON.parse can overflow to Infinity or silently round large integers.
@@ -32,10 +28,12 @@ function checkNumber(_key, value) {
   return value;
 }
 
-function loadToolSchema(schemaPath) {
+async function loadToolSchema(schemaPath) {
   const parameters = JSON.parse(readFileSync(schemaPath, "utf8"), checkNumber);
   if (parameters?.type !== "object")
     throw new Error('The tool schema must have top-level type "object".');
+  const { default: Ajv2020 } = await import("ajv/dist/2020.js");
+  const { default: addFormats } = await import("ajv-formats");
   const ajv = new Ajv2020({
     // Allow floating-point error in the quotient (e.g. 19.99 / 0.01).
     multipleOfPrecision: 8,
@@ -110,8 +108,12 @@ export default function structuredOutput(pi) {
     description: `New JSON file for the final ${TOOL_NAME} arguments`,
   });
 
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "print" && ctx.mode !== "json") return;
+    const schemaPath = pi.getFlag(SCHEMA_FLAG);
+    const outputPath = pi.getFlag(FILE_FLAG);
+    if (schemaPath === undefined && outputPath === undefined) return;
+
     let done = false;
     function fail(reason) {
       done = true;
@@ -129,9 +131,10 @@ export default function structuredOutput(pi) {
     });
 
     try {
-      const schemaPath = requiredPath(pi, SCHEMA_FLAG);
-      const publish = prepareOutputFile(requiredPath(pi, FILE_FLAG));
-      const { parameters, check } = loadToolSchema(schemaPath);
+      requirePath(SCHEMA_FLAG, schemaPath);
+      requirePath(FILE_FLAG, outputPath);
+      const publish = prepareOutputFile(outputPath);
+      const { parameters, check } = await loadToolSchema(schemaPath);
       pi.registerTool({
         name: TOOL_NAME,
         label: "Structured output",

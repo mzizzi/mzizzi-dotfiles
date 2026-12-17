@@ -12,18 +12,21 @@ Run `/reload` in Pi after setup or code changes. The setup script keeps unrelate
 
 ## Structured output for scripts
 
-`optional/structured-output.js` loads only when requested. From the repo root, with the root dependencies installed:
+Setup links `extensions/structured-output.js` with the other extensions. Pi discovers it automatically. In print and JSON modes, pass the schema and output paths to enable structured output. Supplying only one fails before the first model request. With neither, the extension leaves the prompt and tools alone, including any `structured_output` tool from `pi-subagents`. See `pi --help` for options.
+
+For an isolated script, disable extension discovery and load only the installed file. Run this from a directory with a `README.md`:
 
 ```sh
 dir=$(mktemp -d) &&
 echo '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}' > "$dir/schema.json" &&
-pi -p --no-session --no-extensions --extension ./config/pi/optional/structured-output.js \
+pi -p --no-session --no-extensions \
+  --extension "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/structured-output.js" \
   --tools read,structured_output \
   --structured-output-schema "$dir/schema.json" --structured-output-file "$dir/result.json" \
   'Summarize README.md. Finish with structured_output.' && cat "$dir/result.json"
 ```
 
-For options, run `pi --no-extensions --extension ./config/pi/optional/structured-output.js --help`.
+To use normal discovery instead, omit `--no-extensions` and `--extension` with its path. If you restrict tools, include `structured_output`.
 
 Use a trusted, self-contained draft 2020-12 JSON Schema with `type: "object"` at the root. Your provider must accept it as tool parameters. The model must call `structured_output` alone. Pi validates first and may coerce values. Ajv then checks the original arguments. Both checks must pass. The model can retry invalid calls; success ends the run without another model turn.
 

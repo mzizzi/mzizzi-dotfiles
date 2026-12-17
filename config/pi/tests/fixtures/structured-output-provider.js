@@ -1,5 +1,5 @@
 import { appendFileSync, writeFileSync } from "node:fs";
-import { getCurrentTools } from "@earendil-works/pi-ai";
+import { getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
 import { response, scriptedProvider } from "./scripted-response.mjs";
 
 export default function (pi) {
@@ -7,8 +7,12 @@ export default function (pi) {
   pi.registerProvider(
     "output-fixture",
     scriptedProvider("Local output fixture", (model, { messages }) => {
-      const tools = getCurrentTools(messages);
-      appendFileSync("requests.jsonl", JSON.stringify(tools) + "\n");
+      const request = {
+        tools: getCurrentTools(messages),
+        registered: pi.getAllTools().map((tool) => tool.name),
+        systemPrompt: getCurrentSystemPrompt(messages),
+      };
+      appendFileSync("requests.jsonl", JSON.stringify(request) + "\n");
       const { content, inputTokens, raceWrite } = turns.shift() ?? {
         content: [{ type: "text", text: "No more calls." }],
       };
