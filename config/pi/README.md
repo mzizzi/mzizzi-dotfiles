@@ -1,14 +1,35 @@
 # Pi extensions
 
-Place custom extensions under `extensions/` as `.js` files, `.ts` files, or directories with a Pi entry point such as `index.js`. Keep supporting files inside each extension's directory.
+For extensions managed by setup, put `.js` files, `.ts` files, or directories with a Pi entry point such as `index.js` under `extensions/`. Keep supporting files inside each extension's directory.
 
-The sandbox kit links all extensions on every boot. To install them manually or add a new extension during a session, run from the repo root:
+The sandbox kit links these extensions on every boot. To install them manually or add a new extension during a session, run from the repo root:
 
 ```sh
 bash sandbox/agent-lab/bin/setup-pi.sh
 ```
 
 Run `/reload` in Pi after setup or code changes. The setup script keeps unrelated installed extensions.
+
+## Structured output for scripts
+
+`optional/structured-output.js` loads only when requested. From the repo root, with the root dependencies installed:
+
+```sh
+dir=$(mktemp -d) &&
+echo '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}' > "$dir/schema.json" &&
+pi -p --no-session --no-extensions --extension ./config/pi/optional/structured-output.js \
+  --tools read,structured_output \
+  --structured-output-schema "$dir/schema.json" --structured-output-file "$dir/result.json" \
+  'Summarize README.md. Finish with structured_output.' && cat "$dir/result.json"
+```
+
+For options, run `pi --no-extensions --extension ./config/pi/optional/structured-output.js --help`.
+
+Use a trusted, self-contained draft 2020-12 JSON Schema with `type: "object"` at the root. Your provider must accept it as tool parameters. The model must call `structured_output` alone. Pi validates first and may coerce values. Ajv then checks the original arguments. Both checks must pass. The model can retry invalid calls; success ends the run without another model turn.
+
+Use strings for large identifiers. Both the schema and the submission reject integers outside JavaScript's safe range. Decimal `multipleOf` checks tolerate floating-point rounding, so use integer minor units for exact amounts.
+
+Choose a new output path in an existing directory that supports hard links. Check the exit status before reading the file, not stdout. Bad configuration, a write failure, or no valid submission gives a nonzero status. The extension never replaces an existing file.
 
 ## Mzizzi Pi package
 
@@ -101,7 +122,7 @@ node --test config/pi/tests/*.test.mjs sandbox/agent-lab/tests/*.test.mjs
 
 Worktree and cron runtime tests find the installed `pi` CLI. Without Pi they report a skip; set `PI_WORKTREE_HOST` to its `dist/index.js` to check another installation. An explicit invalid host path fails the suite.
 
-Cron tests that use croner need the root dependencies and report a skip without them. Install them with `npm ci --omit=dev --legacy-peer-deps`.
+The structured output tests run the installed `pi` CLI with a local scripted provider. They skip without Pi or the root dependencies. Cron tests that use croner also need the root dependencies. Install them with `npm ci --omit=dev --legacy-peer-deps`.
 
 The opt-in Claude rules package test needs `pi` on `PATH`, Python 3 with pseudo-terminal support, GitHub and npm access, and a full candidate commit SHA. For rollout verification, use the installed Pi in each target environment. A standalone install of the same version does not count.
 
