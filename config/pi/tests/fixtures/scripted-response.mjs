@@ -1,3 +1,5 @@
+export const contextWindow = 100_000;
+
 export function scriptedProvider(name, streamSimple) {
   return {
     api: "openai-completions",
@@ -10,7 +12,7 @@ export function scriptedProvider(name, streamSimple) {
         name,
         reasoning: false,
         input: ["text"],
-        contextWindow: 100_000,
+        contextWindow,
         maxTokens: 4096,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       },
@@ -18,7 +20,7 @@ export function scriptedProvider(name, streamSimple) {
   };
 }
 
-export function response(content, model) {
+export function response(content, model, inputTokens = 0) {
   const message = {
     role: "assistant",
     content,
@@ -29,11 +31,11 @@ export function response(content, model) {
       ? "toolUse"
       : "stop",
     usage: {
-      input: 0,
+      input: inputTokens,
       output: 0,
       cacheRead: 0,
       cacheWrite: 0,
-      totalTokens: 0,
+      totalTokens: inputTokens,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
     timestamp: Date.now(),
