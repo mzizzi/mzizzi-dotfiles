@@ -3,7 +3,7 @@ name: review-pr
 description: Review a pull request's pushed head read-only — the full fix-all sweep under --apply=none, run in a throwaway worktree — and report the findings without editing anything. Use when the user asks to review a PR by number or URL and wants a report rather than edits, e.g. "review PR 123".
 argument-hint: <pr-number-or-url>
 allowed-tools: Bash, Skill, EnterWorktree, ExitWorktree
-disable-model-invocation: false
+disable-model-invocation: true
 user-invocable: true
 ---
 

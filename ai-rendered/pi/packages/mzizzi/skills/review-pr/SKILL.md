@@ -1,7 +1,7 @@
 ---
 name: review-pr
 description: Review a pull request's pushed head read-only — the full fix-all sweep under --apply=none, run in a throwaway worktree — and report the findings without editing anything. Use when the user asks to review a PR by number or URL and wants a report rather than edits, e.g. "review PR 123".
-disable-model-invocation: false
+disable-model-invocation: true
 ---
 
 Resolve `<skill-dir>` to this skill's absolute directory. Worktree entry/return needs the worktree extension in an interactive parent session; stop if unavailable.

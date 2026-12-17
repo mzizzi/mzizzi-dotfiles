@@ -3,10 +3,10 @@ description: Review a pull request's pushed head read-only — the full fix-all 
 claude:
   argument-hint: <pr-number-or-url>
   allowed-tools: Bash, Skill, EnterWorktree, ExitWorktree
-  disable-model-invocation: false
+  disable-model-invocation: true
   user-invocable: true
 pi:
-  disable-model-invocation: false
+  disable-model-invocation: true
 ---{% if target == "pi" %}
 
 Resolve `<skill-dir>` to this skill's absolute directory. Worktree entry/return needs the worktree extension in an interactive parent session; stop if unavailable.{% endif %}
