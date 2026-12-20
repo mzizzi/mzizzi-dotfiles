@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { stripVTControlCharacters } from "node:util";
+import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
 import {
   checkDestination,
   inspectCheckout,
@@ -40,7 +40,8 @@ export default function worktree(
   let retired = false;
   let preparedFile;
   let inputEpoch = 0;
-  let inputDuringRun = false;
+  let undeliveredInputs = 0;
+  const unseenMessages = [];
   let initialUser = false;
   let awaitingCompletion = false;
   let transitioning = false;
@@ -116,9 +117,16 @@ export default function worktree(
   pi.on("session_start", restore);
   pi.on("session_tree", restore);
 
+  function hasUnprocessedInput(ctx) {
+    return (
+      undeliveredInputs > 0 || unseenMessages.length > 0 || ctx.hasPendingMessages()
+    );
+  }
+
   pi.on("input", (_event, ctx) => {
     inputEpoch++;
-    if (!ctx.isIdle()) inputDuringRun = true;
+    // Input hooks can still be running before Pi puts anything in its queue.
+    if (!ctx.isIdle()) undeliveredInputs++;
     if (awaitingCompletion) awaitingCompletion = false;
     if (pending) cancel(ctx, "new input arrived");
   });
@@ -137,8 +145,20 @@ export default function worktree(
       return;
     }
     inputEpoch++;
-    if (!ctx.isIdle()) inputDuringRun = true;
+    if (!ctx.isIdle()) {
+      if (undeliveredInputs > 0) undeliveredInputs--;
+      unseenMessages.push(event.message);
+    }
     if (pending) cancel(ctx, "an accepted user message arrived");
+  });
+  pi.on("context_with_system", ({ messages }) => {
+    // Pi delivers steering after turn_start. Only acknowledge it in the
+    // request that includes it, not when it leaves the queue.
+    if (!unseenMessages.length) return;
+    const lastReply = messages.findLastIndex((m) => m.role === "assistant");
+    const users = messages.slice(lastReply + 1).filter((m) => m.role === "user");
+    if (isDeepStrictEqual(users.slice(-unseenMessages.length), unseenMessages))
+      unseenMessages.length = 0;
   });
   pi.on("tool_call", (event, ctx) => {
     const reason =
@@ -177,11 +197,7 @@ export default function worktree(
       return;
     }
     const intent = pending;
-    if (
-      ctx.hasPendingMessages() ||
-      inputDuringRun ||
-      intent.epoch !== inputEpoch
-    ) {
+    if (hasUnprocessedInput(ctx) || intent.epoch !== inputEpoch) {
       cancel(ctx, "input arrived before replacement");
       return { cancel: true };
     }
@@ -225,7 +241,7 @@ export default function worktree(
     if (recovery) throw new Error(recovery);
     if (pending || checking)
       throw new Error("A worktree transition is already pending.");
-    if (ctx.hasPendingMessages() || inputDuringRun)
+    if (hasUnprocessedInput(ctx))
       throw new Error(
         "Queued or new input prevents a worktree switch. Finish that input, then retry.",
       );
@@ -294,7 +310,7 @@ export default function worktree(
       signal?.throwIfAborted();
       if (!approved)
         throw new Error("Worktree switch declined; cwd did not change.");
-      if (epoch !== inputEpoch || inputDuringRun || ctx.hasPendingMessages())
+      if (epoch !== inputEpoch || hasUnprocessedInput(ctx))
         throw new Error("New input cancelled worktree scheduling.");
       const previous = state ?? {
         version: 1,
@@ -382,13 +398,11 @@ export default function worktree(
   }
 
   pi.on("agent_settled", (event, ctx) => {
-    if (!pending) {
-      inputDuringRun = false;
-      return;
-    }
-    if (event.aborted || ctx.hasPendingMessages() || inputDuringRun) {
-      cancel(ctx, event.aborted ? "agent aborted" : "input arrived");
-      inputDuringRun = false;
+    if (!pending || event.aborted || hasUnprocessedInput(ctx)) {
+      if (pending)
+        cancel(ctx, event.aborted ? "agent aborted" : "input arrived");
+      undeliveredInputs = 0;
+      unseenMessages.length = 0;
       return;
     }
     if (dispatchTimer !== undefined || readyOperation || transitioning) return;
@@ -443,8 +457,7 @@ export default function worktree(
         if (
           pending !== intent ||
           intent.epoch !== inputEpoch ||
-          ctx.hasPendingMessages() ||
-          inputDuringRun
+          hasUnprocessedInput(ctx)
         )
           throw new Error("Source input/state changed before replacement");
         if (ctx.sessionManager.getSessionFile() !== intent.sourceSession)

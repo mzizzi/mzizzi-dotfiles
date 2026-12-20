@@ -100,12 +100,10 @@ export function prepareReplacement(SessionManager, source, intent) {
   const sourceFile = source.getSessionFile();
   if (!sourceFile || !existsSync(sourceFile))
     throw new Error("Worktree switching needs a persisted conversation.");
-  // Open a separate manager to access the public default-directory predicate. The extension
-  // context intentionally exposes a smaller read-only SessionManager interface.
-  const opened = SessionManager.open(sourceFile);
-  const sessionDir = opened.usesDefaultSessionDir()
-    ? undefined
-    : source.getSessionDir();
+  // Pi cannot infer a custom session directory from the file path.
+  const sourceDir = source.getSessionDir();
+  const opened = SessionManager.open(sourceFile, sourceDir, source.getCwd());
+  const sessionDir = opened.usesDefaultSessionDir() ? undefined : sourceDir;
   const leaf = source.getLeafId();
   const next = SessionManager.forkFrom(
     sourceFile,

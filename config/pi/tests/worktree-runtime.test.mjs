@@ -6,7 +6,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   prepareReplacement,
@@ -14,8 +14,20 @@ import {
   STATE_TYPE,
 } from "../extensions/worktree/transition.js";
 import { inspectCheckout } from "../extensions/worktree/git-worktree.js";
-import { fixture } from "./worktree-fixture.mjs";
+import { fixture as worktreeFixture } from "./worktree-fixture.mjs";
 import { call, host, hostTest, runtimeHarness } from "./runtime-harness.mjs";
+
+function fixture(t) {
+  const f = worktreeFixture(t);
+  // SessionManager can fall back to the profile even with a custom session directory.
+  const previous = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(f.dir, "default-agent");
+  t.after(() => {
+    if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previous;
+  });
+  return f;
+}
 
 hostTest(
   "installed AgentSession rejects mixed batches before all tool bodies, including malformed siblings",
@@ -317,6 +329,78 @@ hostTest(
 );
 
 hostTest(
+  "the turn that receives steering can request a confirmed worktree switch in the same run",
+  async (t) => {
+    const f = fixture(t);
+    const steering = "Use the feature checkout.";
+    const requests = [];
+    let confirmations = 0;
+    const h = await runtimeHarness(t, f, {
+      onRequest: ({ messages }) => requests.push(messages),
+      extension: (pi) => {
+        pi.on("turn_end", async (_event, ctx) => {
+          if (ctx.cwd === f.source && requests.length === 1)
+            await h.runtime.session.prompt(steering, {
+              streamingBehavior: "steer",
+            });
+        });
+      },
+    });
+    h.onConfirm(() => {
+      confirmations++;
+      return true;
+    });
+    h.responses.push([call("probe")]);
+    await h.prompt([call("EnterWorktree", { path: f.target })]);
+    assert.ok(
+      requests[1].some(
+        (message) =>
+          message.role === "user" && message.content[0].text === steering,
+      ),
+    );
+    assert.equal(confirmations, 1);
+    assert.equal(h.runtime.cwd, f.target);
+    assert.equal(
+      restoreState(h.runtime.session.sessionManager).status,
+      "active",
+    );
+    assert.ok(
+      h.runtime.session.messages.some(
+        (message) => message.customType === "mzizzi-worktree-completed",
+      ),
+    );
+    assert.deepEqual(h.errors, []);
+  },
+);
+
+hostTest(
+  "input arriving after the model request blocks the switch even if the queue is cleared",
+  async (t) => {
+    const f = fixture(t);
+    let cleared;
+    const h = await runtimeHarness(t, f, {
+      extension: (pi) => {
+        pi.on("message_end", async ({ message }) => {
+          if (message.role !== "assistant" || cleared) return;
+          await h.runtime.session.prompt("wait", { streamingBehavior: "steer" });
+          cleared = h.runtime.session.clearQueue();
+        });
+      },
+    });
+    await h.prompt([call("EnterWorktree", { path: f.target })]);
+    assert.deepEqual(cleared.steering, ["wait"]);
+    assert.equal(h.runtime.cwd, f.source);
+    assert.equal(restoreState(h.runtime.session.sessionManager), null);
+    assert.match(
+      h.runtime.session.messages.find((message) => message.role === "toolResult")
+        .content[0].text,
+      /Queued or new input/,
+    );
+    assert.deepEqual(h.errors, []);
+  },
+);
+
+hostTest(
   "queued input during confirmation cancels intent without moving that input to another checkout",
   async (t) => {
     const f = fixture(t);
@@ -398,8 +482,8 @@ hostTest(
       destinationCwd: f.target,
     };
     const next = prepareReplacement(SessionManager, source, intent);
+    assert.equal(dirname(next.file), source.getSessionDir());
     const reopened = SessionManager.open(next.file);
-    assert.equal(reopened.getSessionDir(), source.getSessionDir());
     assert.equal(reopened.getCwd(), f.target);
     assert.ok(
       reopened.getBranch().some((entry) => entry.type === "compaction"),
@@ -568,12 +652,6 @@ hostTest(
   "default session directories follow destination cwd instead of retaining the source grouping",
   async (t) => {
     const f = fixture(t);
-    const previous = process.env.PI_CODING_AGENT_DIR;
-    process.env.PI_CODING_AGENT_DIR = join(f.dir, "default-agent");
-    t.after(() => {
-      if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
-      else process.env.PI_CODING_AGENT_DIR = previous;
-    });
     const source = host.SessionManager.create(f.source);
     source.appendMessage({
       role: "user",
@@ -591,6 +669,7 @@ hostTest(
     });
     const destination = host.SessionManager.open(next.file);
     assert.equal(destination.usesDefaultSessionDir(), true);
+    assert.equal(dirname(next.file), destination.getSessionDir());
     assert.notEqual(destination.getSessionDir(), source.getSessionDir());
     assert.ok(next.file.startsWith(process.env.PI_CODING_AGENT_DIR));
   },
