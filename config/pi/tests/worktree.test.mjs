@@ -294,6 +294,37 @@ test("new/queued input, manual operations, abort, and declined confirmation leav
   assert.equal(declined.entries.length, 0);
 });
 
+test("a request cannot acknowledge filtered steering, in-flight input or a later delivery", async (t) => {
+  const f = fixture(t);
+  const steering = { role: "user", content: "switch", timestamp: 1 };
+  for (const scenario of ["filtered", "in flight", "late delivery", "queued"]) {
+    const h = await harness(f);
+    h.ctx.isIdle = () => false;
+    await h.event("input", { streamingBehavior: "steer" });
+    if (scenario === "in flight")
+      await h.event("input", { streamingBehavior: "followUp" });
+    await h.event("turn_start");
+    await h.event("message_end", { message: steering });
+    await h.event("context_with_system", {
+      messages:
+        scenario === "filtered"
+          ? [structuredClone(steering), { role: "assistant", content: [] }]
+          : [structuredClone(steering)],
+    });
+    if (scenario === "late delivery")
+      await h.event("message_end", {
+        message: { role: "user", content: "wait" },
+      });
+    if (scenario === "queued") h.queue();
+    await assert.rejects(
+      h.call("EnterWorktree", { path: f.target }),
+      /Queued or new input/,
+      scenario,
+    );
+    assert.equal(h.entries.length, 0);
+  }
+});
+
 test("input during confirmation refuses scheduling, while the initiating prompt does not", async (t) => {
   const f = fixture(t);
   const h = await harness(f);
