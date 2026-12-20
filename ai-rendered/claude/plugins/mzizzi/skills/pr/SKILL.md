@@ -11,22 +11,14 @@ You can use the GitHub CLI (`gh`) and Git commands to access repository informat
 
 If a git command fails with "Read-only file system" or "Permission denied" under `.git`, or with "dubious ownership", rerun the same command with elevated permissions and say why. Do not try other workarounds.
 
-## IMPORTANT: Safety rules that must always be respected
+## Safety rules
 
-**NEVER push directly to master or main branches without explicit user permission.**
-
-- Always create a feature branch for changes
-- The default workflow is: feature branch → pull request → review → merge
-
-**NEVER perform destructive Git operations that could cause data loss:**
-
-- NO force pushes (`git push --force` or `git push -f`) without explicit user permission
-- NO hard resets that discard commits (`git reset --hard`)
-- NO branch deletions
-- NO history rewriting operations (`git rebase -i`, `git commit --amend` on pushed commits, etc.)
-- NO operations that could overwrite or lose committed work
-
-If the user requests a potentially destructive operation, deny it and ask the user to preform the task manually.
+- Push to main or master only with explicit user permission. The default workflow is: feature branch → pull request → review → merge.
+- Force push only when the user explicitly asks for it.
+- Do not run other Git operations that can lose committed work, even on request. Ask the user to run them manually. These include:
+  - hard resets that discard commits (`git reset --hard`)
+  - branch deletions
+  - rewriting pushed history (`git rebase -i`, `git commit --amend`)
 
 ## Viewing Pull Requests
 
