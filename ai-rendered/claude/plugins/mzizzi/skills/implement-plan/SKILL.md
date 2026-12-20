@@ -27,39 +27,9 @@ Keep referencing the plan by its Step 0 absolute path. Entering a worktree chang
 
 ## Step 2: Seed the task list
 
-Build the list in **two messages**: all `TaskCreate` calls, then all `TaskUpdate` calls that chain them.
+Create one task per in-scope `### Implementation Phase <N>` section, in plan order, then one for the review passes and one for the summary. Title each phase task with its phase title and point to the plan instead of copying it. Do not put the `fix-all` arguments in the review task. Chain each task after the one before it.
 
-**Implementation items: exactly one per in-scope `### Implementation Phase <N>` section**, in plan order. One task per phase and no finer — not one per file the phase lists, not one per bullet inside it. A phase touching six files is one task. The count is checkable before you send it: implementation items should equal in-scope phases, and if it doesn't, you've split a phase that the plan already treats as one unit of work.
-
-The plan is the description of the work; the task list is a progress marker over it. Splitting per file duplicates the plan into the list, buries the phase boundaries the run is actually paced by, and puts a wall of items in front of the user that the plan already says better.
-
-**Use phase titles without hand-written task numbers.** `TaskCreate` assigns task ids:
-
-```text
-implement Phase 1 — the shared, glob-free core
-implement Phase 2 — the batch CLI, and the deletions
-implement Phase 3 — the dev-server plugin
-```
-
-**Tail items:** review passes, summarize. One item for the review passes, not three — Step 4 hands them to `fix-all`, which seeds its own tasks. Seeding the tail before any code exists is what protects it — finishing the implementation doesn't end the run.
-
-**Descriptions are pointers, not copies.** A file:line reference (`plan.md:517`) or half a line of gist. The plan holds the instructions and stays correct; restating it spends context saying the same thing twice. Don't put the `fix-all` arguments in the review-passes item — Step 4 is copied verbatim, and a trimmed description has been copied in its place before.
-
-**Chain them.** Each task blocked by the one before it: implementation items in plan order, then the tail in step order, with the review-passes item blocked by the last implementation item. All in one message:
-
-```text
-TaskUpdate {taskId: "2", addBlockedBy: ["1"]}
-TaskUpdate {taskId: "3", addBlockedBy: ["2"]}
-```
-
-The chain puts the run's order in the list while changing it is still free.
-
-**Status discipline:**
-
-- Start the next task only after you clear its completed predecessor.
-- Exactly one of _this run's_ items in progress at a time; complete each as it's done, never in a batch at the end. Unrelated tasks already in the session get left alone.
-- Never end the turn with this run's items pending unless the run genuinely stopped short — redirected, aborted, or blocked (failing verification, an unavailable dependency, an unresolvable tool error). Annotate the current item with the blocker and leave it and everything downstream pending; pending is the honest state for unfinished work.
-- If existing code already satisfies a phase, note why in the summary and complete the task.
+Work one task at a time and leave unrelated tasks alone. If existing code already satisfies a phase, complete its task and note why in the summary. If blocked, record the blocker on the task and leave it and later tasks pending. Otherwise, do not end the turn with tasks pending.
 
 For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` to mark it `completed` as soon as it finishes. Immediately call `TaskUpdate` again with the same task ID and `status: "deleted"` before starting the next task.
 

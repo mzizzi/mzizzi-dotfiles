@@ -24,11 +24,9 @@ Keep referencing the plan by its Step 0 absolute path. Entering a worktree chang
 
 ## Step 2: Seed the task list
 
-Create exactly one task per in-scope phase, then one for review passes and one for the summary. Use phase titles without hand-written task numbers; descriptions point to the plan.
+Create one task per in-scope `### Implementation Phase <N>` section, in plan order, then one for the review passes and one for the summary. Title each phase task with its phase title and point to the plan instead of copying it. Do not put the `fix-all` arguments in the review task. Chain each task after the one before it.
 
-Use two messages: all `TaskCreate` calls, then all `TaskUpdate` calls that chain each task after its predecessor with `addBlockedBy`. Keep exactly one item in progress. Leave unrelated tasks alone.
-
-Complete satisfied phases with a short reason. If blocked, record the reason and leave unfinished work pending. Do not finish with pending tasks unless the workflow genuinely stops.
+Work one task at a time and leave unrelated tasks alone. If existing code already satisfies a phase, complete its task and note why in the summary. If blocked, record the blocker on the task and leave it and later tasks pending. Otherwise, do not end the turn with tasks pending.
 
 For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` to mark it `completed` as soon as it finishes. Immediately call `TaskUpdate` again with the same task ID and `status: "deleted"` before starting the next task.
 
