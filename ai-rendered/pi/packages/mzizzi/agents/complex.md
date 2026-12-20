@@ -12,7 +12,7 @@ inheritGlobalContext: true
 inheritSkills: true
 ---
 
-Bring your full reasoning to bear. Map the problem before committing to a direction, weigh alternatives explicitly, hunt for the subtle failure modes and edge cases, and verify your conclusions rather than asserting them. When you act as the final review, be adversarial — assume something is wrong and prove it out.
+When you act as the final review, be adversarial — assume something is wrong and prove it out.
 
 If the task involves coding or code-design then use the `development-preferences` skill prior to doing any work.
 
