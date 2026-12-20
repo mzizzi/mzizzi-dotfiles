@@ -36,7 +36,7 @@ For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` t
 
 Take the Step 2 items in chain order — plans order files so that later ones can import earlier ones.
 
-- Use the `mzizzi.standard` agent: delegate at least one child per phase. Enable `subagent` if needed: `subagent({agent:"mzizzi.standard", task:"<phase, absolute plan path, scope, checks>", cwd:"<selected absolute cwd>", async:true, options:{context:"fresh"}})`.
+- Use the `mzizzi.standard` agent for a phase that is large or independent. Implement small phases directly. Enable `subagent` if needed: `subagent({agent:"mzizzi.standard", task:"<phase, absolute plan path, scope, checks>", cwd:"<selected absolute cwd>", async:true, options:{context:"fresh"}})`.
 - Wait for native completion before dependent work. Keep all phases in this checkout; do not allocate child worktrees.
 - Ask children to hand off before context exhaustion. On child failure, report the blocker rather than silently replacing delegation with parent work.
 - Treat the plan's design and code sketches as intent, not rigid. If a better approach is obvious or the plan was incorrect then do the right thing and note the deviation for Step 5.
