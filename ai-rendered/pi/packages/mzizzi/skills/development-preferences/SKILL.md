@@ -5,5 +5,3 @@ disable-model-invocation: false
 ---
 
 Read every file in the `references/` directory beside this `SKILL.md`. Hold the code you plan, write, or review to all of them.
-
-A sub-agent cannot invoke this skill by name on your behalf. Give it the absolute path of that directory and tell it to read the files.
