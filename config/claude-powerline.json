@@ -9,6 +9,12 @@
     "lines": [
       {
         "segments": {
+          "env": {
+            "enabled": true,
+            "variable": "CLAUDE_DEVCONTAINER",
+            "prefix": "",
+            "showIcon": false
+          },
           "directory": {
             "enabled": true,
             "style": "basename",
@@ -31,12 +37,6 @@
       },
       {
         "segments": {
-          "env": {
-            "enabled": true,
-            "variable": "CLAUDE_DEVCONTAINER",
-            "prefix": "",
-            "showIcon": false
-          },
           "model": {
             "enabled": true,
             "showIcon": false
