@@ -32,6 +32,14 @@
             "showRepoName": false,
             "showAheadBehind": false,
             "showIcon": false
+          },
+          "context": {
+            "enabled": true,
+            "showPercentageOnly": false,
+            "displayStyle": "text",
+            "autocompactBuffer": 33000,
+            "percentageMode": "used",
+            "showIcon": false
           }
         }
       },
@@ -46,16 +54,8 @@
             "showEnabled": false,
             "showEffort": true
           },
-          "context": {
-            "enabled": true,
-            "showPercentageOnly": false,
-            "displayStyle": "text",
-            "autocompactBuffer": 33000,
-            "percentageMode": "used",
-            "showIcon": false
-          },
           "agent": {
-            "enabled": true,
+            "enabled": false,
             "showLabel": false,
             "showIcon": true
           },
@@ -75,10 +75,6 @@
             "enabled": false,
             "type": "cost",
             "burnType": "cost",
-            "displayStyle": "text"
-          },
-          "weekly": {
-            "enabled": false,
             "displayStyle": "text"
           },
           "version": {
@@ -102,29 +98,10 @@
           },
           "cacheTimer": {
             "enabled": false
-          }
-        }
-      },
-      {
-        "segments": {
-          "block": {
-            "enabled": true,
-            "displayStyle": "text"
           },
           "weekly": {
             "enabled": true,
             "displayStyle": "text"
-          },
-          "session": {
-            "enabled": false,
-            "type": "cost",
-            "costSource": "calculated",
-            "showUnits": false
-          },
-          "today": {
-            "enabled": false,
-            "type": "cost",
-            "showUnits": false
           }
         }
       }
