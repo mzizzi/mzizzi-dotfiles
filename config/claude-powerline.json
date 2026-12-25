@@ -116,13 +116,13 @@
             "displayStyle": "text"
           },
           "session": {
-            "enabled": true,
+            "enabled": false,
             "type": "cost",
             "costSource": "calculated",
             "showUnits": false
           },
           "today": {
-            "enabled": true,
+            "enabled": false,
             "type": "cost",
             "showUnits": false
           }
