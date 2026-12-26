@@ -114,13 +114,13 @@ class RendererTests(unittest.TestCase):
         self.assertFalse((self.repo / "ai-rendered/pi/packages/other").exists())
         self.assertTrue((self.repo / "ai-rendered/claude/plugins/other/.claude-plugin/plugin.json").is_file())
 
-    def test_qualified_references_and_resource_templates(self):
+    def test_references_resolve_across_namespaces_and_resource_templates(self):
         other = self.repo / "ai/other/skills/other-example"
         other.mkdir(parents=True)
         (other / "SKILL.md.j2").write_text(
-            '---\ndescription: Another example.\n---\nLoad {{ Skill("mzizzi:renderer-example") }}.\n'
+            '---\ndescription: Another example.\n---\nLoad {{ Skill("renderer-example") }}.\n'
         )
-        (self.source / "references/link.md.j2").write_text('See {{ Skill("other:other-example") }}.\n')
+        (self.source / "references/link.md.j2").write_text('See {{ Skill("other-example") }}.\n')
         build(self.repo)
         self.assertEqual(
             (self.skill_output() / "references/link.md").read_text(),
@@ -128,6 +128,13 @@ class RendererTests(unittest.TestCase):
         )
         other_output = self.repo / "ai-rendered/claude/plugins/other/skills/other-example/SKILL.md"
         self.assertIn("the `mzizzi:renderer-example` skill", other_output.read_text())
+
+    def test_reference_to_a_name_in_two_namespaces_fails(self):
+        other = self.repo / "ai/other/skills/renderer-example"
+        other.mkdir(parents=True)
+        (other / "SKILL.md.j2").write_text('---\ndescription: Same name.\n---\n')
+        with self.assertRaisesRegex(RenderError, "skill 'renderer-example' is defined more than once"):
+            build(self.repo)
 
     def test_source_only_templates_render_without_becoming_resources(self):
         templates = self.source / "_templates"
@@ -183,7 +190,7 @@ class RendererTests(unittest.TestCase):
         cases = (
             ('---\ndescription: Example.\n---\n{{ missing }}', "undefined"),
             ('---\ndescription: Example.\n---\n{{ Skill("missing") }}', "unknown skill"),
-            ('---\ndescription: Example.\n---\n{{ Skill(12) }}', "string identity"),
+            ('---\ndescription: Example.\n---\n{{ Skill(12) }}', "string name"),
             ('---\ndescription: [broken\n---\n', "renderer-example"),
             ('---\ndescription: Example.\nname: wrong\n---\n', "unsupported shared"),
             ('---\ndescription: Example.\npi:\n  allowed-tools: read\n---\n', "unsupported pi"),
