@@ -24,7 +24,7 @@ Default to `openai-codex/{{ models.astra }}` at high thinking; accept `{{ models
    })
    ```
 
-   Keep the run id and returned output path. Wait for completion without polling or `bg_wait`. Require successful completion and captured `structured_output`; read its saved JSON, not final prose. Do not switch execution paths on failure.
+   Keep the run id and returned output path. If you are a sub-agent, completion does not wake you: call `bg_wait({ id: "<run ID>", stopOnAttention: false })`, and repeat it until the run has finished. Otherwise, wait for completion without polling or `bg_wait`. Require successful completion and captured `structured_output`; read its saved JSON, not final prose. Do not switch execution paths on failure.
 
 3. **Render.** For a failed, cancelled, or missing result, ignore any partial artifact and create an unavailable outcome:
 
