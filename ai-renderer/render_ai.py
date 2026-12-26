@@ -300,6 +300,19 @@ def package_path(target, namespace):
     return Path("plugins" if target == Target.CLAUDE else "packages") / namespace
 
 
+def shared_resources(target: Target) -> list[ResourceSource]:
+    """The skills and agents that this dotfiles commit renders for `target`."""
+    installed = Path(__file__).with_name("mzizzi_ai_rendered")
+    root = installed if installed.is_dir() else Path(__file__).resolve().parent.parent / "ai-rendered"
+    packages = root / target / package_path(target, "mzizzi").parent
+    return [
+        *(ResourceSource(path.parents[2].name, path.parent.name, path, ResourceKind.SKILL)
+          for path in packages.glob("*/skills/*/SKILL.md")),
+        *(ResourceSource(path.parents[1].name, path.stem, path, ResourceKind.AGENT)
+          for path in packages.glob("*/agents/*.md")),
+    ]
+
+
 def bundle_files(paths, resources):
     bundles = {resource.path.parent: [] for resource in resources if resource.kind == ResourceKind.SKILL}
     for path, mode in paths.items():
@@ -348,6 +361,10 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
     names = set()
     included = set()
     references = set()
+    shared = shared_resources(target) if layout == Layout.PROJECT else []
+    named = {}
+    for resource in (*resources.values(), *shared):
+        named.setdefault((resource.kind, resource.name), []).append(resource)
 
     def add(path, artifact):
         check_windows_path(path, "output")
@@ -379,13 +396,14 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
             helper = "Skill" if reference_kind == ResourceKind.SKILL else "Agent"
             if not isinstance(identity, str):
                 raise RenderError(f"{helper}() needs a string identity")
-            qualified = identity
-            if resource.namespace is not None and ":" not in identity:
-                qualified = f"{resource.namespace}:{identity}"
-            referenced = resources.get((reference_kind, qualified))
-            if referenced is None:
-                raise RenderError(f"unknown {label} {identity!r}")
-            references.add((resource, referenced))
+            matches = named.get((reference_kind, identity), [])
+            if not matches:
+                raise RenderError(f"unknown {label} {identity!r} (use its name without a package)")
+            if len(matches) > 1:
+                raise RenderError(f"{label} {identity!r} is defined more than once")
+            (referenced,) = matches
+            if referenced not in shared:
+                references.add((resource, referenced))
             return f"the `{output_name(referenced, target)}` {label}"
 
         def render_template(path):

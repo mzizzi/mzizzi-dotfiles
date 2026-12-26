@@ -24,7 +24,7 @@ Review the source and output diff and stage only intended paths. See `--help` fo
 - Skill-only template fragments: `_templates/` inside the skill directory. Jinja can include them; the renderer does not emit that directory.
 - Frontmatter: shared description plus explicit `claude` and `pi` blocks. `TARGET_FIELDS`, `AGENT_FIELDS`, and `AGENT_CHOICES` in `render_ai.py` define supported metadata.
 
-Use `Skill("name")` and `Agent("name")` for references; qualify another namespace as `"namespace:name"`. Helpers render names, not invocations or preloads. Includes and model aliases come from the package input root.
+Use `Skill("name")` and `Agent("name")` for references, with the bare name from the source path. Each renders the name that its harness uses. Helpers render names, not invocations or preloads. Includes and model aliases come from the package input root.
 
 ## Native project skills
 
@@ -57,11 +57,11 @@ python "$renderer" --input ai/project/skills --output .claude/skills --target cl
 python "$renderer" --input ai/project/skills --output .pi/skills --target pi
 ```
 
-Reserve `<input>/_templates/` for shared fragments. Every other top-level directory containing source files needs a `<name>/SKILL.md.j2` entrypoint, even if it only contains scripts. Includes resolve from the input root, so `{% include "<name>/_templates/" ~ target ~ ".md.j2" %}` can select target-specific text without emitting the `_templates/` directory. Output is a native skills tree, with no agents, plugin manifests, or package settings. Use bare `Skill("name")` references within the input catalog. Use target-specific text for external skills and agents; the renderer does not check whether they are installed. Project templates have no model aliases.
+Reserve `<input>/_templates/` for shared fragments. Every other top-level directory containing source files needs a `<name>/SKILL.md.j2` entrypoint, even if it only contains scripts. Includes resolve from the input root, so `{% include "<name>/_templates/" ~ target ~ ".md.j2" %}` can select target-specific text without emitting the `_templates/` directory. Output is a native skills tree, with no agents, plugin manifests, or package settings. `Skill("name")` and `Agent("name")` find the project's own skills and the mzizzi skills and agents of the pinned dotfiles commit. The renderer does not check whether the mzizzi package is installed. Use target-specific text for other external skills and agents. Project templates have no model aliases.
 
 Both layouts ignore `__pycache__` directories in source and output. Templates cannot include their contents. A render can remove output caches. A standalone `.pyc` outside a cache is a regular file.
 
-Both layouts render `.j2` files and copy other skill resources unchanged. Set a target block to `false` to omit that resource. Unknown references, references from included resources to omitted resources, unsupported metadata, multiline frontmatter fields, collisions, and symlinks stop generation.
+Both layouts render `.j2` files and copy other skill resources unchanged. Set a target block to `false` to omit that resource. Unknown references, references to a name that is defined more than once, references from included resources to omitted resources, unsupported metadata, multiline frontmatter fields, collisions, and symlinks stop generation.
 
 Keep generated text and ownership markers at LF in the worktree. For example, add these rules to the consumer's `.gitattributes`:
 

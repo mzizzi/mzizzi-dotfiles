@@ -186,7 +186,8 @@ class ProjectSkillTests(unittest.TestCase):
         before = self.snapshot(self.pi)
         for body, error in (
             ('{{ Skill("missing") }}', "unknown skill"),
-            (f'{{{{ Skill("consumer:{SKILL}") }}}}', "unknown skill"),
+            ('{{ Skill("mzizzi:fix-all") }}', "unknown skill"),
+            ('{{ Agent("mzizzi.standard") }}', "unknown agent"),
             (f'{{{{ Skill("{CLAUDE_ONLY}") }}}}', "reference to excluded resource"),
             ('{{ Agent("external") }}', "unknown agent"),
             ("{{ models.sol }}", "has no attribute 'sol'"),
@@ -201,6 +202,25 @@ class ProjectSkillTests(unittest.TestCase):
         self.template.with_name("SKILL.md").write_text("Conflicting resource.\n")
         self.assertIn("duplicate output destination", self.render(code=1))
         self.assertEqual(self.snapshot(self.pi), before)
+
+    def test_references_find_the_shared_mzizzi_resources(self):
+        self.template.write_text(
+            '---\ndescription: Example.\n---\nRun {{ Skill("fix-all") }} with {{ Agent("standard") }}.\n'
+        )
+        for target, expected in (
+            ("claude", "Run the `mzizzi:fix-all` skill with the `mzizzi:standard` agent."),
+            ("pi", "Run the `fix-all` skill with the `mzizzi.standard` agent."),
+        ):
+            with self.subTest(target=target):
+                self.render(target=target)
+                self.assertIn(expected, (self.repo / f".{target}/skills" / SKILL / "SKILL.md").read_text())
+
+    def test_project_skill_named_like_a_shared_skill_is_ambiguous(self):
+        clash = self.source / "fix-all"
+        clash.mkdir()
+        (clash / "SKILL.md.j2").write_text("---\ndescription: Same name.\n---\n")
+        self.template.write_text('---\ndescription: Example.\n---\n{{ Skill("fix-all") }}\n')
+        self.assertIn("skill 'fix-all' is defined more than once", self.render(code=1))
 
     def test_source_scan_error_preserves_output(self):
         self.render(target="claude")

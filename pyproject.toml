@@ -12,8 +12,12 @@ dynamic = ["dependencies"]
 render-ai = "render_ai:installed_main"
 
 [tool.setuptools]
-package-dir = {"" = "ai-renderer"}
+package-dir = {"" = "ai-renderer", mzizzi_ai_rendered = "ai-rendered"}
 py-modules = ["render_ai"]
+packages = ["mzizzi_ai_rendered"]
+
+[tool.setuptools.package-data]
+mzizzi_ai_rendered = ["*/*/*/skills/*/SKILL.md", "*/*/*/agents/*.md"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["ai-renderer/requirements.txt"]}

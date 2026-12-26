@@ -130,7 +130,7 @@ class AgentTests(unittest.TestCase):
         folder = self.repo / "ai/other/agents"
         folder.mkdir(parents=True)
         (folder / "reviewer.md.j2").write_text('---\ndescription: Review.\n---\nReview.\n')
-        self.source.write_text('---\ndescription: Review.\n---\n{{ Agent("other:reviewer") }}\n')
+        self.source.write_text('---\ndescription: Review.\n---\n{{ Agent("reviewer") }}\n')
         build(self.repo)
         self.assertIn("the `other:reviewer` agent", self.output(Target.CLAUDE).read_text())
         self.assertIn("the `other.reviewer` agent", self.output(Target.PI).read_text())
