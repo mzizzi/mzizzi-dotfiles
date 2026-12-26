@@ -100,7 +100,7 @@ Repo conventions: <brief-path>
 - `<scope>` — `the whole change`, or the explicit list of files in this shard
 - `<brief-path>` — the brief file from step 2
 
-Process each completion in Step 5 without sleeping, polling, or `bg_wait`. If only the aggregate arrives, process it then and note the delayed triage.
+If you are a sub-agent, completion does not wake you: call `bg_wait({ id: "<run ID>", stopOnAttention: false })`, and repeat it until the run has finished. Otherwise, process each completion in Step 5 without sleeping, polling, or `bg_wait`. If only the aggregate arrives, process it then and note the delayed triage.
 
 ## 5. Triage each report, then merge and rank
 

@@ -27,7 +27,7 @@ Then call `subagent({ workflow: true, async: true, options: { context: "fresh" }
 
 {% endblock %}
 
-{% block completion %}Process each completion in Step 5 without sleeping, polling, or `bg_wait`. If only the aggregate arrives, process it then and note the delayed triage.
+{% block completion %}If you are a sub-agent, completion does not wake you: call `bg_wait({ id: "<run ID>", stopOnAttention: false })`, and repeat it until the run has finished. Otherwise, process each completion in Step 5 without sleeping, polling, or `bg_wait`. If only the aggregate arrives, process it then and note the delayed triage.
 {% endblock %}
 
 {% block missing_coverage %}- Take the agent's coverage as given rather than auditing it. If one says outright that something stopped it covering its scope, start {{ Agent("standard") }} asynchronously on the missed scope with the same exact prompt and fresh context, within configured limits. If the missing coverage cannot run, report it as a blocker instead of declaring the review complete.
