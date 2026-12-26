@@ -203,7 +203,7 @@ class ProjectSkillTests(unittest.TestCase):
         self.assertIn("duplicate output destination", self.render(code=1))
         self.assertEqual(self.snapshot(self.pi), before)
 
-    def test_references_find_the_shared_mzizzi_resources(self):
+    def test_references_find_the_mzizzi_resources(self):
         self.template.write_text(
             '---\ndescription: Example.\n---\nRun {{ Skill("fix-all") }} with {{ Agent("standard") }}.\n'
         )
@@ -215,7 +215,43 @@ class ProjectSkillTests(unittest.TestCase):
                 self.render(target=target)
                 self.assertIn(expected, (self.repo / f".{target}/skills" / SKILL / "SKILL.md").read_text())
 
-    def test_project_skill_named_like_a_shared_skill_is_ambiguous(self):
+    def test_mzizzi_agent_of_one_target_needs_a_caller_of_that_target(self):
+        for agent, target, other in (
+            ("simple-artifact", "claude", "pi"),
+            ("adversarial-reviewer", "pi", "claude"),
+        ):
+            with self.subTest(agent=agent):
+                reference = '{{ Agent("%s") }}' % agent
+                self.template.write_text(f"---\ndescription: Example.\n{other}: false\n---\n{reference}\n")
+                self.render(target=target)
+                self.render(target=other)
+                self.template.write_text(f"---\ndescription: Example.\n---\n{reference}\n")
+                self.assertIn("reference to excluded resource", self.render(target=other, code=1))
+
+    @unittest.skipUnless(shutil.which("uv"), "needs uv to build the wheel")
+    def test_wheel_contains_the_mzizzi_names(self):
+        checkout = self.repo / "checkout"
+        for name in ("ai-renderer", "ai-rendered"):
+            shutil.copytree(RENDERER.parent / name, checkout / name)
+        shutil.copy2(RENDERER.parent / "pyproject.toml", checkout)
+        subprocess.run(
+            ["uv", "build", "--wheel", "--out-dir", self.repo / "dist", checkout],
+            capture_output=True, text=True, check=True,
+        )
+        (wheel,) = (self.repo / "dist").glob("*.whl")
+        installed = self.repo / "installed"
+        shutil.unpack_archive(wheel, installed, "zip")
+        command = "import render_ai; print(*[sorted(render_ai.mzizzi_resources(t), key=repr) for t in render_ai.Target])"
+        found = [
+            subprocess.run(
+                [sys.executable, "-c", command], cwd=folder, capture_output=True, text=True, check=True,
+            ).stdout
+            for folder in (installed, RENDERER)
+        ]
+        self.assertIn("name='standard'", found[0])
+        self.assertEqual(found[0], found[1])
+
+    def test_project_skill_named_like_a_mzizzi_skill_is_ambiguous(self):
         clash = self.source / "fix-all"
         clash.mkdir()
         (clash / "SKILL.md.j2").write_text("---\ndescription: Same name.\n---\n")

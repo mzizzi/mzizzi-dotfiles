@@ -190,7 +190,7 @@ class RendererTests(unittest.TestCase):
         cases = (
             ('---\ndescription: Example.\n---\n{{ missing }}', "undefined"),
             ('---\ndescription: Example.\n---\n{{ Skill("missing") }}', "unknown skill"),
-            ('---\ndescription: Example.\n---\n{{ Skill(12) }}', "string identity"),
+            ('---\ndescription: Example.\n---\n{{ Skill(12) }}', "string name"),
             ('---\ndescription: [broken\n---\n', "renderer-example"),
             ('---\ndescription: Example.\nname: wrong\n---\n', "unsupported shared"),
             ('---\ndescription: Example.\npi:\n  allowed-tools: read\n---\n', "unsupported pi"),

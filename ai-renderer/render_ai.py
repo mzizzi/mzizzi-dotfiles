@@ -40,15 +40,19 @@ class ResourceKind(StrEnum):
 
 
 @dataclass(frozen=True)
-class ResourceSource:
+class Resource:
     namespace: str | None  # Source package namespace; absent for project skills.
     name: str  # Local resource name from its path.
-    path: Path  # Entrypoint template; skill resources live beside it.
     kind: ResourceKind  # Skill bundle or agent definition.
 
     @property
     def identity(self):
         return self.name if self.namespace is None else f"{self.namespace}:{self.name}"
+
+
+@dataclass(frozen=True)
+class ResourceSource(Resource):
+    path: Path  # Entrypoint template; skill resources live beside it.
 
 
 @dataclass(frozen=True)
@@ -147,7 +151,7 @@ def skill_source(directory, namespace=None):
     if not path.is_file():
         raise RenderError(f"{path}: missing {SKILL_ENTRYPOINT}")
     check_name(directory.name)
-    return ResourceSource(namespace, directory.name, path, ResourceKind.SKILL)
+    return ResourceSource(namespace, directory.name, ResourceKind.SKILL, path)
 
 
 def scan_tree(root: Path, label: str) -> Iterator[tuple[Path, int]]:
@@ -189,7 +193,7 @@ def discover(source: Path, paths: Mapping[Path, int], layout: Layout) -> list[Re
                     raise RenderError(f"{path}: expected an agent .md.j2 file")
                 name = path.name.removesuffix(".md.j2")
                 check_name(name)
-                resources.append(ResourceSource(namespace, name, path, kind))
+                resources.append(ResourceSource(namespace, name, kind, path))
     return resources
 
 
@@ -300,17 +304,14 @@ def package_path(target, namespace):
     return Path("plugins" if target == Target.CLAUDE else "packages") / namespace
 
 
-def shared_resources(target: Target) -> list[ResourceSource]:
-    """The skills and agents that this dotfiles commit renders for `target`."""
+def mzizzi_resources(target: Target) -> set[Resource]:
+    """The mzizzi skills and agents that this dotfiles commit renders for `target`."""
     installed = Path(__file__).with_name("mzizzi_ai_rendered")
     root = installed if installed.is_dir() else Path(__file__).resolve().parent.parent / "ai-rendered"
-    packages = root / target / package_path(target, "mzizzi").parent
-    return [
-        *(ResourceSource(path.parents[2].name, path.parent.name, path, ResourceKind.SKILL)
-          for path in packages.glob("*/skills/*/SKILL.md")),
-        *(ResourceSource(path.parents[1].name, path.stem, path, ResourceKind.AGENT)
-          for path in packages.glob("*/agents/*.md")),
-    ]
+    package = root / target / package_path(target, "mzizzi")
+    skills = {Resource("mzizzi", path.parent.name, ResourceKind.SKILL) for path in package.glob("skills/*/SKILL.md")}
+    agents = {Resource("mzizzi", path.stem, ResourceKind.AGENT) for path in package.glob("agents/*.md")}
+    return skills | agents
 
 
 def bundle_files(paths, resources):
@@ -361,10 +362,14 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
     names = set()
     included = set()
     references = set()
-    shared = shared_resources(target) if layout == Layout.PROJECT else []
-    named = {}
-    for resource in (*resources.values(), *shared):
-        named.setdefault((resource.kind, resource.name), []).append(resource)
+    available = set()
+    mzizzi = set()
+    if layout == Layout.PROJECT:
+        available = mzizzi_resources(target)
+        mzizzi = set().union(*map(mzizzi_resources, Target))
+    resources_by_name = {}
+    for resource in (*resources, *mzizzi):
+        resources_by_name.setdefault((resource.kind, resource.name), []).append(resource)
 
     def add(path, artifact):
         check_windows_path(path, "output")
@@ -385,25 +390,24 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
         artifacts[key] = path, artifact
 
     add(Path(MARKER), Artifact(MARKER_CONTENT[layout]))
-    for resource in resources.values():
+    for resource in resources:
         kind = resource.kind
         destination = Path() if resource.namespace is None else package_path(target, resource.namespace) / kind
         if kind == ResourceKind.SKILL:
             destination /= resource.name
 
-        def reference(identity, reference_kind):
+        def reference(name, reference_kind):
             label = "skill" if reference_kind == ResourceKind.SKILL else "agent"
             helper = "Skill" if reference_kind == ResourceKind.SKILL else "Agent"
-            if not isinstance(identity, str):
-                raise RenderError(f"{helper}() needs a string identity")
-            matches = named.get((reference_kind, identity), [])
+            if not isinstance(name, str):
+                raise RenderError(f"{helper}() needs a string name")
+            matches = resources_by_name.get((reference_kind, name), [])
             if not matches:
-                raise RenderError(f"unknown {label} {identity!r} (use its name without a package)")
+                raise RenderError(f"unknown {label} {name!r} (names have no package prefix)")
             if len(matches) > 1:
-                raise RenderError(f"{label} {identity!r} is defined more than once")
+                raise RenderError(f"{label} {name!r} is defined more than once")
             (referenced,) = matches
-            if referenced not in shared:
-                references.add((resource, referenced))
+            references.add((resource, referenced))
             return f"the `{output_name(referenced, target)}` {label}"
 
         def render_template(path):
@@ -411,8 +415,8 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
             return template.render(
                 target=target,
                 models=models,
-                Skill=lambda identity: reference(identity, ResourceKind.SKILL),
-                Agent=lambda identity: reference(identity, ResourceKind.AGENT),
+                Skill=lambda name: reference(name, ResourceKind.SKILL),
+                Agent=lambda name: reference(name, ResourceKind.AGENT),
             )
 
         try:
@@ -445,7 +449,7 @@ def render_target(source, paths, bundles, resources, manifests, target, models, 
             except (RenderError, TemplateError, yaml.YAMLError, UnicodeError) as error:
                 raise RenderError(f"{path}: {target}: {error}") from error
     for caller, referenced in sorted(references, key=lambda pair: (pair[0].identity, pair[1].identity)):
-        if caller in included and referenced not in included:
+        if caller in included and referenced not in included | available:
             raise RenderError(f"{caller.path}: {target}: reference to excluded resource {referenced.identity!r}")
     if layout == Layout.PACKAGE:
         for path, artifact in package_manifests(included, manifests, target):
@@ -579,8 +583,8 @@ def build_targets(
                 raise RenderError(f"{other} and {destination}: output trees must not overlap")
         actual[target] = check_owned(destination, layout)
     paths = dict(sorted(scan_tree(source, "source")))
-    resources = {(resource.kind, resource.identity): resource for resource in discover(source, paths, layout)}
-    bundles = bundle_files(paths, resources.values())
+    resources = discover(source, paths, layout)
+    bundles = bundle_files(paths, resources)
     manifests = {}
     models = {}
     if layout == Layout.PACKAGE:

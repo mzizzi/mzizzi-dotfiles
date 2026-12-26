@@ -24,7 +24,7 @@ Review the source and output diff and stage only intended paths. See `--help` fo
 - Skill-only template fragments: `_templates/` inside the skill directory. Jinja can include them; the renderer does not emit that directory.
 - Frontmatter: shared description plus explicit `claude` and `pi` blocks. `TARGET_FIELDS`, `AGENT_FIELDS`, and `AGENT_CHOICES` in `render_ai.py` define supported metadata.
 
-Use `Skill("name")` and `Agent("name")` for references, with the bare name from the source path. Each renders the name that its harness uses. Helpers render names, not invocations or preloads. Includes and model aliases come from the package input root.
+Use `Skill("name")` and `Agent("name")` for references, with the bare name from the source path. They render the name that the target harness uses, not an invocation or preload. Includes and model aliases come from the package input root.
 
 ## Native project skills
 
