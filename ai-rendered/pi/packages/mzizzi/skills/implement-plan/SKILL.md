@@ -1,18 +1,16 @@
 ---
 name: implement-plan
-description: Turn a plan.md (or a subset of it) into working code, then run the correctness, quality, and comment passes over the changes. Use whenever a plan document already exists and the user wants it built, executed, or implemented — including "build phase 1 of this plan" or pointing at a plan directory and saying "go".
+description: Implement an existing plan or selected phases, then review correctness, quality and comments. Use when asked to build or execute a plan, including a plan directory followed by "go".
 disable-model-invocation: false
 ---
 
 Resolve `<skill-dir>` to this skill's absolute directory. This workflow needs task tools and `pi-subagents`. A delegated coordinator needs the nested `subagent` tool. Stop before edits if a required capability is missing.
 
-## Step 0: Resolve the target and scope
+## Step 0: Resolve the plan and scope
 
-**The plan document.** A `.md` path if the user gave one; otherwise `plan.md` inside the directory they named, or that directory's differently-named plan file — ask if it's ambiguous. Read it in full, and skim sibling docs (`brainstorm.md`, `design.md`) for decisions the plan references rather than restates. Note the **plan directory**: Step 1 derives the branch name from it.
+Use the named Markdown file or the directory's `plan.md`. If `plan.md` is absent, find the plan by content. Ask if ambiguous. Read the full plan and check sibling documents for referenced decisions.
 
-**The scope.** A named subset (`plans/foo/plan.md phase 1`, "just the first phase") maps to that `### Implementation Phase <N>` section and nothing else — small rounds keep the PR reviewable. Otherwise, the whole plan.
-
-Confirm the scope back to the user in one line before moving on, so a misread is caught cheaply.
+Implement only the requested `### Implementation Phase <N>` sections, or the whole plan if unspecified. State the scope in one line before proceeding.
 
 ## Step 1: Prepare the feature branch
 
@@ -20,48 +18,34 @@ Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-fe
 
 Use the prepared checkout and the absolute path to its plan document for every phase, review and follow-up.
 
-## Step 2: Seed the task list
+## Step 2: Track the work
 
-Create one task per in-scope `### Implementation Phase <N>` section, in plan order, then one for the review passes and one for the summary. Title each phase task with its phase title and point to the plan instead of copying it. Do not put the `fix-all` arguments in the review task. Chain each task after the one before it.
+Create one task per selected phase, then one for review and one for the summary. Chain them in plan order. Use phase titles and link to the plan. Omit `fix-all` arguments from the review task.
 
-Work one task at a time and leave unrelated tasks alone. If existing code already satisfies a phase, complete its task and note why in the summary. If blocked, record the blocker on the task and leave it and later tasks pending. Otherwise, do not end the turn with tasks pending.
+Work one task at a time. For each task this run creates, including `fix-all` tasks, call `TaskUpdate` with `status: "completed"` on completion, then `status: "deleted"` on the same ID before starting the next task.
 
-For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` to mark it `completed` as soon as it finishes. Immediately call `TaskUpdate` again with the same task ID and `status: "deleted"` before starting the next task.
+Complete already-satisfied phases and explain why in the summary. Only stop early for a blocker: record it on the task and leave that task and later ones pending. Leave unrelated tasks alone.
 
 ## Step 3: Implement
 
-Take the Step 2 items in chain order — plans order files so that later ones can import earlier ones.
-
 - Use the `mzizzi.standard` agent for a phase that is large or independent. Implement small phases directly. Enable `subagent` if needed: `subagent({agent:"mzizzi.standard", task:"<phase, absolute plan path, scope, checks>", cwd:"<selected absolute cwd>", async:true, options:{context:"fresh"}})`.
-- Wait for native completion before dependent work.
-- Ask children to hand off before context exhaustion. On child failure, report the blocker rather than silently replacing delegation with parent work.
-- Treat the plan's design and code sketches as intent, not rigid. If a better approach is obvious or the plan was incorrect then do the right thing and note the deviation for Step 5.
-- Match the surrounding codebase's conventions, not the plan's illustrative style.
-- Verify as you go, after meaningful chunks rather than all at the end; a failure caught early is cheaper to locate. Write any tests the plan named.
+- Ask children to hand off before context exhaustion. Wait for native completion before dependent work. Report child failures as blockers instead of taking over.
+- Follow the plan's intent and local code conventions. Correct mistakes or use a clearly better approach. Record deviations for Step 5.
+- Write the tests the plan names. Check each meaningful change as you go.
+- Leave the implementation uncommitted on the Step 1 branch for review.
 
-Leave the changes uncommitted on the Step 1 branch. All three passes ahead read the working-tree diff.
+## Step 4: Review the working tree
 
-## Step 4: Review passes
+Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--plan <plan document path> --strictness=high --apply=all`.
 
-Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--plan <plan document path> --strictness=high --apply=all`. Return here afterward.
+Read each pass's report. Address unavailable reviews, failed checks and disputed edits before summarizing.
 
-No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
+## Step 5: Report
 
-That skill runs the correctness, quality, and comment passes in order over the working-tree diff, steers the first two toward plan fidelity, applies every valid fix, writes anything still deferred into the plan's `## Follow-ups`, and verifies afterwards. Read its per-pass report and carry each outcome into Step 5 separately.
+- Name the plan, scope, feature branch and worktree path if applicable. Leave the checkout active for review or PR work.
+- Summarize what changed, deviations and reasons, and any remaining phases.
+- Report correctness and quality separately: findings, fixes and deferrals. Say what the comments pass cut. Explain any unavailable pass.
+- List checks run and results. Include failure output. Never claim an unrun check passed.
+- Always include **Follow-ups added this round**. Give each new plan follow-up's title and one-line summary, or say "No follow-ups added this round".
 
-If it reports a review was unavailable, a verification failure, or an applied cleanup you disagree with, deal with that here rather than passing it on.
-
-## Step 5: Summarize for the user
-
-The user can read the diff and the plan themselves, so cover what they need to decide or know:
-
-- The **feature branch**, and the **worktree path** when applicable (both announced in Step 1), so the summary is self-contained. Leave the implementation checkout active for review or PR work.
-- What was implemented, from which plan and scope.
-- Deviations from the plan, and why.
-- Each pass's outcome, reported separately since they answer different questions: findings raised, fixed inline, and deferred for the correctness and quality passes; what it cut for the comment pass. If any was unavailable, say so and why.
-- The verification you ran and its result. State failures plainly with the output; never imply something passed that you didn't run.
-- What's left, if this was a subset of a larger plan.
-
-**Always** include a **Follow-ups added this round** section: every follow-up the passes recorded into the plan, with its short title and a one-line gist, even if there's only one. If you recorded none, say "No follow-ups added this round" — its absence should never be ambiguous.
-
-**Final task cleanup:** Before sending the summary, complete and delete the summary task. Run `TaskList` and delete any remaining completed tasks from this run. Leave unfinished and unrelated tasks alone.
+Before sending, complete and delete the summary task. Run `TaskList` and delete only remaining completed tasks from this run.
