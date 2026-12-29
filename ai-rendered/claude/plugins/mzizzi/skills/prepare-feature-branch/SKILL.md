@@ -17,7 +17,7 @@ Run in the current checkout. Use this skill's absolute directory for `<skill-dir
 bash "<skill-dir>/scripts/inspect_branch_state.sh" "<plan directory or file>"
 ```
 
-Use the script's `BRANCH` (`<username>/<slug>`). It takes the local part of `user.email`, stripping a numeric ID prefix only for GitHub noreply addresses. The slug is the plan directory name without its `yyyymmdd-` prefix.
+Use `BRANCH` (`<username>/<slug>`) as the [inspector](scripts/inspect_branch_state.sh) reports it.
 
 If the script prints `ERROR=`, report it and stop. If fetch fails, show Git's error and warn that `TRUNK_BEHIND` may be stale.
 
@@ -25,7 +25,7 @@ For any Git command that reports "Read-only file system" or "Permission denied" 
 
 ## Step 2: Settle pending edits
 
-Skip when `OTHER_DIRTY=no` or `ACTION=enter-worktree`. Source edits stay behind on worktree entry.
+Skip when `OTHER_DIRTY=no`. For `enter-worktree`, leave source edits in place and apply this step in the destination after entry.
 
 Otherwise show the reported paths and ask with `AskUserQuestion`:
 
@@ -50,7 +50,7 @@ For `create` in a separate worktree, resolve any edits that must follow first. C
 
 ## Step 4: Commit the plan
 
-After entry, check the same repository-relative plan path in the destination. If the plan or any uncommitted source edits to it are missing, ask how to transfer them before proceeding. Report unrelated destination edits.
+After entry, check the same repository-relative plan path in the destination. If the plan or any uncommitted source edits to it are missing, ask how to transfer them before proceeding. Rerun the inspector on the destination plan for fresh paths and dirty flags only. For unrelated destination edits, apply Step 2 as `stay`.
 
 If the active checkout has plan changes, commit only the plan directory:
 

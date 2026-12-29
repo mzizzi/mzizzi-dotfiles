@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -242,6 +248,25 @@ test("registers only model-only sequential transitions and refuses unsupported o
   );
 });
 
+test("entry and return reject a Git index pinned to another checkout", async (t) => {
+  const f = fixture(t);
+  const h = await harness(f);
+  const env = process.env;
+  try {
+    process.env = { ...env, GIT_INDEX_FILE: join(f.source, ".git/index") };
+    await assert.rejects(
+      h.call("EnterWorktree", { path: f.target }),
+      /GIT_INDEX_FILE/,
+    );
+    await assert.rejects(
+      checkDestination(f.target, f.source, { rootOnly: false }),
+      /GIT_INDEX_FILE/,
+    );
+  } finally {
+    process.env = env;
+  }
+});
+
 test("named entry refuses Git redirection before creating the checkout", async (t) => {
   const f = fixture(t);
   const h = await harness(f);
@@ -263,12 +288,30 @@ test("named entry refuses Git redirection before creating the checkout", async (
   assert.doesNotMatch(git(f.source, "worktree", "list"), /worktrees\/local/);
 });
 
+test("input after creation leaves a receipt for the retained worktree and branch", async (t) => {
+  const f = fixture(t);
+  const h = await harness(f);
+  const destination = join(f.source, ".claude/worktrees/retained");
+  h.ctx.hasPendingMessages = () => existsSync(join(destination, ".git"));
+  await assert.rejects(
+    h.call("EnterWorktree", { name: "retained" }),
+    /Created .*retained on worktree-retained.*New input/,
+  );
+  assert.equal(
+    git(destination, "branch", "--show-current"),
+    "worktree-retained",
+  );
+});
+
 test("entry preserves the source and dispatches only after settlement", async (t) => {
   const f = fixture(t);
   const h = await harness(f, { cwd: join(f.source, "subdir") });
   writeFileSync(join(f.target, "target-only"), "dirty");
   const scheduled = await h.call("EnterWorktree", { path: f.target });
-  assert.equal(text(scheduled), `Switching to ${f.target}`);
+  assert.equal(
+    text(scheduled),
+    `Worktree switch scheduled for ${f.target}; still in ${h.ctx.cwd}.`,
+  );
   assert.equal(scheduled.terminate, true);
   assert.equal(scheduled.details.dirty, true);
   assert.equal(h.ctx.cwd, join(f.source, "subdir"));

@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
-import { switchWithBackgroundWork } from "./background.js";
+import { createSessionSwitcher } from "./background.js";
+import { ensureWorktree } from "./create.js";
 import {
   checkDestination,
-  ensureWorktree,
   inspectCheckout,
   isDirty,
   sameCheckout,
 } from "./git-worktree.js";
 import { removeWorktree } from "./remove.js";
-import { batchRefusal, EXIT_ACTIONS, registerWorktreeTools } from "./tools.js";
+import {
+  batchRefusal,
+  checkArguments,
+  registerWorktreeTools,
+} from "./tools.js";
 import { prepareReplacement, returnPoint } from "./transition.js";
 
 const COMMAND = "mzizzi-worktree-transition";
@@ -35,7 +39,7 @@ async function finishSwitch(fresh, intent, next) {
     // Later switch guards can accept input after Pi copies the transcript.
     if (fresh.isIdle() && !fresh.hasPendingMessages()) {
       const back = await fresh.switchSession(intent.sourceSession);
-      if (!back.cancelled) return;
+      if (!back.cancelled) return next.discardUnused();
     }
     fresh.ui.notify(
       `Switch interrupted. Current directory: ${fresh.cwd}`,
@@ -64,14 +68,9 @@ export default function worktree(
   loadHost = () => import("@earendil-works/pi-coding-agent"),
 ) {
   if (process.env.PI_SUBAGENT_CHILD === "1") return;
-  let subagentsSession;
-  pi.events?.on("subagents:rpc:v1:ready", (event) => {
-    subagentsSession = event.session?.sessionFile;
-  });
+  const switchSession = createSessionSwitcher(pi);
   let pending;
-  let checking = false;
   let retired = false;
-  let inputEpoch = 0;
   let undeliveredInputs = 0;
   const unseenMessages = [];
   let initialUser = false;
@@ -81,8 +80,7 @@ export default function worktree(
     clearTimeout(dispatchTimer);
     dispatchTimer = undefined;
     if (pending) pending.cancelled = true;
-    pending = undefined;
-    inputEpoch++;
+    if (pending?.phase !== "checking") pending = undefined;
   }
 
   function hasUnprocessedInput(ctx) {
@@ -144,7 +142,7 @@ export default function worktree(
       const { source, target } = await checkDestination(
         ctx.cwd,
         intent.destinationCwd,
-        { rootOnly: intent.operation !== "exit" },
+        { rootOnly: intent.destinationCwd !== intent.originalCwd },
       );
       if (
         !sameCheckout(source, intent.current) ||
@@ -172,60 +170,61 @@ export default function worktree(
     const sourceSession = ctx.sessionManager.getSessionFile();
     if (!sourceSession)
       throw new Error("Worktree switching needs a persisted conversation.");
-    if (pending || checking)
-      throw new Error("A worktree switch is in progress.");
+    if (pending) throw new Error("A worktree switch is in progress.");
     if (hasUnprocessedInput(ctx))
       throw new Error(
         "Queued or new input prevents a worktree switch. Finish that input, then retry.",
       );
-    if (
-      operation === "enter" &&
-      ((params.name === undefined) === (params.path === undefined) ||
-        (params.path !== undefined && !params.path.trim()))
-    )
-      throw new Error("Pass either the path of a worktree or a worktree name.");
-    if (operation === "exit" && !EXIT_ACTIONS.includes(params.action))
-      throw new Error("Choose keep or remove.");
-    const epoch = inputEpoch;
-    checking = true;
+    checkArguments(operation, params);
+    const intent = { phase: "checking", operation, sourceSession };
+    pending = intent;
+    const checkInput = () => {
+      if (intent.cancelled || hasUnprocessedInput(ctx))
+        throw new Error("New input cancelled the switch.");
+    };
+    let created = "";
     try {
       const point = await returnPoint(ctx, signal);
       if (operation === "exit" && !point)
         throw new Error(
           "No valid return directory. Use EnterWorktree with a path.",
         );
-      if (epoch !== inputEpoch)
-        throw new Error("New input cancelled the switch.");
-      const { source, target, destinationCwd } =
-        operation === "exit"
-          ? point
-          : await checkDestination(
-              ctx.cwd,
-              params.path ??
-                (await ensureWorktree(ctx.cwd, params.name, signal)),
-              { signal },
-            );
+      checkInput();
+      let destination = point;
+      if (operation === "enter" && params.name !== undefined) {
+        destination = await ensureWorktree(
+          ctx.cwd,
+          params.name,
+          signal,
+          checkInput,
+        );
+        if (destination.createdBranch)
+          created = `Created ${destination.destinationCwd} on ${destination.createdBranch}. `;
+      } else if (
+        operation === "enter" &&
+        params.path !== point?.destinationCwd
+      ) {
+        destination = await checkDestination(ctx.cwd, params.path, { signal });
+      }
+      const { source, target, destinationCwd } = destination;
       const currentCwd = await realpath(ctx.cwd);
       if (currentCwd === destinationCwd)
         return result(`Already in ${currentCwd}`, { cwd: currentCwd });
       const dirty = await isDirty(target.root, signal);
       signal?.throwIfAborted();
-      if (epoch !== inputEpoch || hasUnprocessedInput(ctx))
-        throw new Error("New input cancelled the switch.");
-      pending = {
+      checkInput();
+      Object.assign(intent, {
         id: randomUUID(),
         phase: "scheduled",
-        operation,
-        sourceSession,
         current: source,
         target,
         originalCwd: point?.destinationCwd ?? currentCwd,
         origin: point?.target ?? source,
         destinationCwd,
         remove: operation === "exit" && params.action === "remove",
-      };
+      });
       return result(
-        `Switching to ${destinationCwd}`,
+        `${created}Worktree switch scheduled for ${destinationCwd}; still in ${currentCwd}.`,
         {
           transitionId: pending.id,
           destinationCwd,
@@ -233,8 +232,11 @@ export default function worktree(
         },
         true,
       );
+    } catch (error) {
+      if (created) throw new Error(created + error.message, { cause: error });
+      throw error;
     } finally {
-      checking = false;
+      if (intent.phase === "checking") pending = undefined;
     }
   }
 
@@ -264,8 +266,7 @@ export default function worktree(
       if (!intent) return;
       if (intent.phase === "settled" && args.trim() === intent.id) {
         intent.phase = "draining";
-        // Pi drains deferred prompts in order. Return before switching so input
-        // behind this command reaches its hooks in the source session.
+        // Pi must drain later input in the source session before switching.
         dispatchTimer = setTimeout(() => {
           dispatchTimer = undefined;
           if (pending !== intent || retired) return;
@@ -289,8 +290,7 @@ export default function worktree(
           intent,
         );
         intent.file = next.file;
-        const switched = await switchWithBackgroundWork(
-          pi,
+        const switched = await switchSession(
           ctx,
           next.file,
           async (fresh) => {
@@ -305,7 +305,6 @@ export default function worktree(
           },
           {
             remove: intent.remove,
-            advertised: subagentsSession === intent.sourceSession,
             cancelled: () =>
               retired || pending !== intent || hasUnprocessedInput(ctx),
           },

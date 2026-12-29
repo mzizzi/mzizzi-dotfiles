@@ -48,8 +48,8 @@ export function prepareReplacement(SessionManager, source, intent) {
     throw new Error("Worktree switching needs a persisted conversation.");
   // Pi's ReadonlySessionManager does not expose usesDefaultSessionDir().
   const sourceDir = source.getSessionDir();
-  const opened = SessionManager.open(sourceFile, sourceDir, source.getCwd());
-  const sessionDir = opened.usesDefaultSessionDir() ? undefined : sourceDir;
+  const storage = SessionManager.create(source.getCwd(), sourceDir);
+  const sessionDir = storage.usesDefaultSessionDir() ? undefined : sourceDir;
   const leaf = source.getLeafId();
   const next = SessionManager.forkFrom(
     sourceFile,

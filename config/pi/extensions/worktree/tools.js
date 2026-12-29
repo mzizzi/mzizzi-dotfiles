@@ -1,6 +1,6 @@
-import { WORKTREE_NAME } from "./git-worktree.js";
+import { WORKTREE_NAME } from "./create.js";
 
-export const EXIT_ACTIONS = ["keep", "remove"];
+const EXIT_ACTIONS = ["keep", "remove"];
 const tools = {
   EnterWorktree: {
     operation: "enter",
@@ -11,7 +11,7 @@ const tools = {
         type: "string",
         minLength: 1,
         maxLength: 4096,
-        description: "Existing registered worktree root.",
+        description: "Registered worktree root or exact original directory.",
       },
       name: { type: "string", pattern: WORKTREE_NAME.source },
     },
@@ -25,6 +25,17 @@ const tools = {
     required: ["action"],
   },
 };
+
+export function checkArguments(operation, params) {
+  if (
+    operation === "enter" &&
+    ((params.name === undefined) === (params.path === undefined) ||
+      (params.path !== undefined && !params.path.trim()))
+  )
+    throw new Error("Pass either the path of a worktree or a worktree name.");
+  if (operation === "exit" && !EXIT_ACTIONS.includes(params.action))
+    throw new Error("Choose keep or remove.");
+}
 
 export function registerWorktreeTools(pi, schedule) {
   for (const [

@@ -103,22 +103,7 @@ async function checkFiles(root, tracked, prefix = "") {
   }
 }
 
-async function checkCommits(root, detached) {
-  if (detached) {
-    const branches = await inspectGit(root, [
-      "--no-replace-objects",
-      "for-each-ref",
-      "--contains=HEAD",
-      "--format=%(refname)",
-      "refs/heads/",
-    ]);
-    if (!branches.trim()) {
-      throw new Error(
-        "Detached HEAD is not reachable from any local branch. Create a branch at HEAD before retrying.",
-      );
-    }
-  }
-
+async function checkCommits(root) {
   // Removal also deletes this checkout's HEAD reflog.
   const reflog = await inspectGit(root, [
     "--no-replace-objects",
@@ -127,30 +112,29 @@ async function checkCommits(root, detached) {
     "--format=%H",
     "HEAD",
   ]);
-  if (reflog) {
-    const unanchored = await inspectGit(
-      root,
-      [
-        "--no-replace-objects",
-        "rev-list",
-        "--max-count=1",
-        "--not",
-        "--branches",
-        "--stdin",
-      ],
-      reflog,
+  const unanchored = await inspectGit(
+    root,
+    [
+      "--no-replace-objects",
+      "rev-list",
+      "--max-count=1",
+      "HEAD",
+      "--not",
+      "--branches",
+      "--stdin",
+    ],
+    reflog,
+  );
+  if (unanchored.trim()) {
+    throw new Error(
+      `Commit ${unanchored.trim()} is not reachable from a local branch. Save it to a branch before retrying.`,
     );
-    if (unanchored.trim()) {
-      throw new Error(
-        `The worktree history contains a commit not reachable from a local branch (${unanchored.trim()}). Save it to a branch before retrying.`,
-      );
-    }
   }
 }
 
-async function checkWorktreeState({ root, gitDir, detached }) {
+async function checkWorktreeState({ root, gitDir }) {
   await checkGitState(gitDir);
-  await checkCommits(root, detached);
+  await checkCommits(root);
   const tracked = await readTrackedFiles(root);
   const status = await inspectGit(root, [
     "-c",

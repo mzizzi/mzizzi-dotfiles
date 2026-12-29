@@ -127,8 +127,6 @@ Pi now renders `prepare-feature-branch`, `implement-plan`, and `review-pr` as an
 
 To delegate `implement-plan`, prepare the plan's feature checkout first. Start `mzizzi.standard` with that checkout as `cwd` and its tracked plan as the input. The child delegates phases and reviews there without switching the parent session. The checkout must start clean and have one writer. Normal depth and spawn limits still apply.
 
-Worktree entry carries the conversation into a new Pi session and continues the skill there. Running children can follow the parent through native pi-subagents transfer. Resolve pending results and supervisor questions before switching. If the destination lacks source-plan edits, decide how to transfer them before implementation. PR review returns to its starting checkout. Shutdown keeps all worktrees.
-
 The [quality review skill](../ai/mzizzi/skills/fix-quality/SKILL.md.j2) disables acceptance attestation per review call so it cannot replace the requested report. The shared `standard` agent also writes implementations, so this policy belongs to each review call rather than the agent's global settings. The skill owns the invocation and report contract.
 
 Pi workflows read nested skills directly and use native subagents for delegation. The shared `adversarial-review` skill uses one prompt, report schema, outcome contract, and formatter. Claude still needs the installed `codex@openai-codex` plugin and authenticated Codex CLI. Pi uses a fresh Astra/high child through `pi-subagents`, without those Codex dependencies. Its `outputSchema` and `structured_output` tool come from `pi-subagents`, not Pi core. Both return `complete` with a report or `unavailable` with a reason; failure never counts as approval.

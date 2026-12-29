@@ -19,8 +19,9 @@ Record `<start>` with `git rev-parse --show-toplevel`. Take `<root>` from the pr
 4. Call `EnterWorktree` alone with `path` set to the worktree from step 3. If entry fails, skip to step 6.
 5. `Skill(skill: "fix-all", args: "--apply=none --base origin/<baseRefName>")`.
 6. After all reviewers finish, clean up even if review failed:
-   - If entry succeeded, return to `<start>`: use `ExitWorktree(action: "keep")` for `<root>`; otherwise call `EnterWorktree` alone with `path` set to `<start>`.
-   - Check that `git rev-parse --show-toplevel` matches `<start>`. If return failed, the path differs, or the review checkout has edits, keep it and report its path.
-   - Otherwise run `git worktree remove <path>` for the checkout from step 3. Never force removal.
+   - Skip the return call if entry failed. If `<start>` equals `<root>`, use `ExitWorktree(action: "keep")`. For any other starting checkout, call `EnterWorktree` alone with `path` set to `<start>`.
+   - Check that `git rev-parse --show-toplevel` matches `<start>`.
+   - Check the review checkout: `HEAD` and all its reflog entries must match `<headRefOid>`. Require empty `git status --porcelain --ignored --untracked-files=all` output and no special files such as sockets.
+   - If return or any check fails, keep the checkout and report its path. Otherwise run `git worktree remove <path>` for the checkout from step 3. Never force removal.
 
 Return the `fix-all` report. If cleanup failed, include the error and worktree path.

@@ -91,7 +91,7 @@ Use a saved interactive parent session. Ask Pi to enter a registered worktree by
 
 Call each worktree tool alone. Pi copies the conversation, tasks, and compaction history to a new session at the destination. Work continues automatically after Pi checks the new directory and the source transcript. Pi loads the destination's instructions and resources under normal project trust. Keep the extension and active skill sources at stable user-level paths.
 
-The extension selects the native pi-subagents transfer option for running children it can check. Finish workflows, nested work, supervisor questions, and pending result delivery before a switch. If the guard changes, Pi can still show its native prompt.
+Pi transfers supervision of eligible running children through pi-subagents. Children keep their working directories. Their messages and results go to the new parent session. Finish workflows, nested work, supervisor questions, and pending result delivery before a switch. If the guard changes, Pi can still show its native prompt.
 
 Exit returns to the exact first-entry cwd, including a subdirectory. Path hops retain that first origin; there is no nesting stack. A review started from a feature worktree must return by path to that feature worktree, not unconditionally exit. Implementation does not automatically exit.
 
@@ -109,7 +109,7 @@ The worktree checks run on Pi 1.12.0 with pi-subagents 0.87.0 and the local task
 
 Real-host tests use a local scripted provider, disposable repositories, and Pi's actual runtime/file loader. They cover mixed batches, replacement, relative tools, tasks/history, dirty/detached paths, source subdirectories, path hops, queues, and failures. They make no model requests.
 
-Linux pseudo-terminal tests run the real CLI with isolated profiles and a scripted provider. They check prompt-free entry and return, cancellation on late input, and child requests and replies after entry. They also check that a running child follows the parent and delivers its result. A real stdio MCP fixture checks its cwd, shutdown, and reconnection after entry, a dropped connection, and return. These bounded checks do not prove every terminal race, arbitrary MCP behavior, or full model-driven skill parity.
+Linux pseudo-terminal tests run the real CLI with isolated profiles and a scripted provider. They check prompt-free entry and return, cancellation on late input, and child requests and replies after entry. They also check that a running child keeps its working directory and delivers its result to the new session. A real stdio MCP fixture checks its cwd, shutdown, and reconnection after entry, a dropped connection, and return. These bounded checks do not prove every terminal race, arbitrary MCP behavior, or full model-driven skill parity.
 
 ## Tests
 

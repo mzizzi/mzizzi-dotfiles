@@ -265,7 +265,10 @@ hostTest(
         scope: "user",
         config: {
           command: process.execPath,
-          args: [fileURLToPath(new URL("./fixtures/cwd-mcp.mjs", import.meta.url)), logPath],
+          args: [
+            fileURLToPath(new URL("./fixtures/cwd-mcp.mjs", import.meta.url)),
+            logPath,
+          ],
           exposure: "direct",
         },
       },
@@ -273,9 +276,20 @@ hostTest(
     const probe = async () => {
       await h.prompt([call("mcp__cwd_probe__probe")]);
       const message = h.runtime.session.messages.findLast(
-        (message) => message.role === "toolResult" && message.toolName === "mcp__cwd_probe__probe",
+        (message) =>
+          message.role === "toolResult" &&
+          message.toolName === "mcp__cwd_probe__probe",
       );
-      assert.equal(message.isError, false, JSON.stringify({ message, notices: h.notices, errors: h.errors, tools: h.runtime.session.getAllTools().map((tool) => tool.name) }));
+      assert.equal(
+        message.isError,
+        false,
+        JSON.stringify({
+          message,
+          notices: h.notices,
+          errors: h.errors,
+          tools: h.runtime.session.getAllTools().map((tool) => tool.name),
+        }),
+      );
       return JSON.parse(message.content[0].text);
     };
     const source = await probe();
@@ -299,9 +313,14 @@ hostTest(
     assert.equal(returned.cwd, f.source);
     assert.equal(returned.text, "source\n");
     assert.notEqual(returned.pid, reconnected.pid);
-    const lifecycle = readFileSync(logPath, "utf8").trim().split("\n").map(JSON.parse);
+    const lifecycle = readFileSync(logPath, "utf8")
+      .trim()
+      .split("\n")
+      .map(JSON.parse);
     for (const pid of [source.pid, destination.pid, reconnected.pid])
-      assert.ok(lifecycle.some((entry) => entry.event === "stop" && entry.pid === pid));
+      assert.ok(
+        lifecycle.some((entry) => entry.event === "stop" && entry.pid === pid),
+      );
     assert.deepEqual(h.errors, []);
   },
 );
@@ -320,9 +339,11 @@ hostTest(
     );
     h.cancelSwitch();
     await h.prompt([call("EnterWorktree", { path: f.target })]);
-    assert.equal(
-      host.SessionManager.continueRecent(f.target, dir).getSessionFile(),
-      previous.getSessionFile(),
+    assert.deepEqual(
+      (await host.SessionManager.list(f.target, dir)).map(
+        (session) => session.path,
+      ),
+      [previous.getSessionFile()],
     );
     assert.equal(h.runtime.cwd, f.source);
     assert.equal(restoreState(h.runtime.session.sessionManager), null);
@@ -394,7 +415,9 @@ hostTest(
       extension: (pi) => {
         pi.on("message_end", async ({ message }) => {
           if (message.role !== "assistant" || cleared) return;
-          await h.runtime.session.prompt("wait", { streamingBehavior: "steer" });
+          await h.runtime.session.prompt("wait", {
+            streamingBehavior: "steer",
+          });
           cleared = h.runtime.session.clearQueue();
         });
       },
@@ -404,8 +427,9 @@ hostTest(
     assert.equal(h.runtime.cwd, f.source);
     assert.equal(restoreState(h.runtime.session.sessionManager), null);
     assert.match(
-      h.runtime.session.messages.find((message) => message.role === "toolResult")
-        .content[0].text,
+      h.runtime.session.messages.find(
+        (message) => message.role === "toolResult",
+      ).content[0].text,
       /Queued or new input/,
     );
     assert.deepEqual(h.errors, []);
@@ -640,6 +664,21 @@ hostTest(
 );
 
 hostTest(
+  "review return by path restores the exact starting subdirectory",
+  async (t) => {
+    const f = fixture(t);
+    const start = join(f.source, "subdir");
+    const h = await runtimeHarness(t, f, { cwd: start });
+    await h.prompt([call("EnterWorktree", { path: f.review })]);
+    assert.equal(h.runtime.cwd, f.review);
+    await h.prompt([call("EnterWorktree", { path: start })]);
+    assert.equal(h.runtime.cwd, start);
+    assert.equal(restoreState(h.runtime.session.sessionManager).status, "idle");
+    assert.deepEqual(h.errors, []);
+  },
+);
+
+hostTest(
   "input during a later switch guard cannot produce a false completion receipt",
   async (t) => {
     const f = fixture(t);
@@ -656,6 +695,10 @@ hostTest(
     });
     const source = h.runtime.session.sessionManager;
     await h.prompt([call("EnterWorktree", { path: f.target })]);
+    assert.deepEqual(
+      await host.SessionManager.list(f.target, source.getSessionDir()),
+      [],
+    );
     assert.equal(
       h.runtime.session.messages.some(
         (message) => message.customType === "mzizzi-worktree-completed",

@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { ensureWorktree } from "../extensions/worktree/git-worktree.js";
+import { ensureWorktree } from "../extensions/worktree/create.js";
+import { checkDestination } from "../extensions/worktree/git-worktree.js";
 import { fixture, git } from "./worktree-fixture.mjs";
 
 const namedPath = (source, name) =>
@@ -40,10 +41,10 @@ test("creates at the primary root from local HEAD and runs Git hooks", async (t)
   git(source, "config", "core.hooksPath", hooks);
 
   const destination = namedPath(source, "Feature_1.2");
-  assert.equal(
-    await ensureWorktree(join(alias, "subdir"), "Feature_1.2"),
-    destination,
-  );
+  assert.deepEqual(await ensureWorktree(join(alias, "subdir"), "Feature_1.2"), {
+    ...(await checkDestination(target, destination)),
+    createdBranch: "worktree-Feature_1.2",
+  });
   assert.equal(
     git(destination, "branch", "--show-current"),
     "worktree-Feature_1.2",
@@ -70,7 +71,10 @@ test("reuses a dirty detached worktree even if the named branch exists", async (
   writeFileSync(join(destination, "untracked.txt"), "untracked edit\n");
   const status = git(destination, "status", "--porcelain");
   const before = registrations(source);
-  assert.equal(await ensureWorktree(target, "reuse"), destination);
+  assert.deepEqual(await ensureWorktree(target, "reuse"), {
+    ...(await checkDestination(target, destination)),
+    createdBranch: null,
+  });
   assert.equal(registrations(source), before);
   assert.equal(git(destination, "status", "--porcelain"), status);
   assert.equal(
@@ -227,6 +231,19 @@ test("rejects inherited Git checkout overrides before creating a branch", async 
   assert.equal(git(foreign.source, "branch", "--list", "worktree-local"), "");
   assert.equal(git(source, "branch", "--list", "worktree-local"), "");
   assert.equal(existsSync(destination), false);
+});
+
+test("cancellation at the end of inspection prevents Git writes", async (t) => {
+  const { source } = fixture(t);
+  const before = branches(source);
+  await assert.rejects(
+    ensureWorktree(source, "cancelled", undefined, () => {
+      throw new Error("new input");
+    }),
+    /new input/,
+  );
+  assert.equal(branches(source), before);
+  assert.equal(existsSync(namedPath(source, "cancelled")), false);
 });
 
 test("rejects an aborted request or an unborn HEAD", async (t) => {

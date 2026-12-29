@@ -1,31 +1,28 @@
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runGit } from "./git.js";
-
-export const WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export function containsPath(root, path) {
   const rel = relative(root, path);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-async function git(cwd, args, { signal, write = false } = {}) {
+export async function git(cwd, args, { signal } = {}) {
   try {
     const { stdout } = await runGit(cwd, args, {
       signal,
-      timeout: write ? 0 : undefined,
-      env: write ? process.env : { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     });
     return stdout;
   } catch (error) {
     signal?.throwIfAborted();
     throw new Error(
-      `Git ${write ? "worktree creation" : "inspection"} failed in ${cwd}: ${error.stderr || error.message}`,
+      `Git inspection failed in ${cwd}: ${error.stderr || error.message}`,
     );
   }
 }
 
-const line = (text) => text.replace(/\r?\n$/, "");
+export const line = (text) => text.replace(/\r?\n$/, "");
 
 export function parseWorktrees(output) {
   const trees = [];
@@ -59,7 +56,7 @@ export async function rejectGitOverrides(cwd, signal) {
     );
 }
 
-async function readCheckout(cwd, { rootOnly = false, signal } = {}) {
+export async function readCheckout(cwd, { rootOnly = false, signal } = {}) {
   const canonical = await realpath(cwd);
   const inspect = (args) => git(canonical, args, { signal });
   const root = await realpath(
@@ -113,10 +110,10 @@ async function readCheckout(cwd, { rootOnly = false, signal } = {}) {
 
 /** Inspect a registered checkout, optionally requiring its root directory. */
 export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
-  const { root, commonDir, gitDir, record } = await readCheckout(cwd, {
-    rootOnly,
-    signal,
-  });
+  return checkoutIdentity(await readCheckout(cwd, { rootOnly, signal }));
+}
+
+export async function checkoutIdentity({ root, commonDir, gitDir, record }) {
   const rootStat = await stat(root, { bigint: true });
   const gitStat = await stat(gitDir, { bigint: true });
   return {
@@ -151,102 +148,6 @@ async function checkWorktreeBacklink({ commonDir, gitDir, root }) {
     );
 }
 
-async function worktreePathExists(paths) {
-  for (const path of paths) {
-    try {
-      if (!(await lstat(path)).isDirectory())
-        throw new Error(
-          `Worktree path must be a directory, not a file or symlink: ${path}`,
-        );
-    } catch (error) {
-      if (error.code === "ENOENT") return false;
-      throw error;
-    }
-  }
-  return true;
-}
-
-export async function ensureWorktree(cwd, name, signal) {
-  signal?.throwIfAborted();
-  if (typeof name !== "string" || !WORKTREE_NAME.test(name))
-    throw new Error(
-      "Invalid worktree name: use letters, digits, dots, underscores, or hyphens, starting with a letter or digit.",
-    );
-
-  await rejectGitOverrides(cwd, signal);
-  const options = { signal };
-  const source = await readCheckout(cwd, options);
-  if (!containsPath(source.root, source.canonical))
-    throw new Error(
-      "Source directory lies outside the registered Git checkout.",
-    );
-  const branch = `worktree-${name}`;
-  try {
-    await git(
-      source.root,
-      ["check-ref-format", `refs/heads/${branch}`],
-      options,
-    );
-  } catch (error) {
-    signal?.throwIfAborted();
-    throw new Error(`Invalid worktree name for Git: ${name}`, { cause: error });
-  }
-
-  // The primary checkout is the first entry in Git's worktree list.
-  const [main] = source.records;
-  if (main.bare || main.prunable || !main.head)
-    throw new Error("Named worktrees require a usable primary checkout.");
-  const primary = await realpath(main.path);
-  const mainCheckout =
-    primary === source.root
-      ? source
-      : await readCheckout(primary, { ...options, rootOnly: true });
-  if (
-    mainCheckout.commonDir !== source.commonDir ||
-    mainCheckout.gitDir !== source.commonDir
-  )
-    throw new Error("Primary checkout does not match this Git repository.");
-
-  const claude = join(primary, ".claude");
-  const worktrees = join(claude, "worktrees");
-  const destination = join(worktrees, name);
-  const paths = [claude, worktrees, destination];
-  if (!(await worktreePathExists(paths))) {
-    if (source.records.some((record) => resolve(record.path) === destination))
-      throw new Error(
-        `Worktree registration exists but its checkout is missing: ${destination}`,
-      );
-    const head = line(
-      await git(
-        source.root,
-        ["rev-parse", "--verify", "HEAD^{commit}"],
-        options,
-      ),
-    );
-    if (await worktreePathExists(paths))
-      throw new Error(`Worktree path appeared before creation: ${destination}`);
-    signal?.throwIfAborted();
-    await git(
-      source.root,
-      ["worktree", "add", "-b", branch, "--", destination, head],
-      { ...options, write: true },
-    );
-    if (!(await worktreePathExists(paths)))
-      throw new Error(`New worktree is missing: ${destination}`);
-  }
-
-  const target = await readCheckout(destination, {
-    ...options,
-    rootOnly: true,
-  });
-  if (target.root !== destination || target.commonDir !== source.commonDir)
-    throw new Error(
-      `Destination is not a named worktree in this Git repository: ${destination}`,
-    );
-  signal?.throwIfAborted();
-  return target.root;
-}
-
 function samePaths(a, b) {
   return (
     a.root === b.root && a.commonDir === b.commonDir && a.gitDir === b.gitDir
@@ -257,7 +158,7 @@ export function sameCheckout(a, b) {
   return !!a?.identity && a.identity === b?.identity && samePaths(a, b);
 }
 
-// Only saved identities tolerate device renumbering after a remount.
+// A remount can change device numbers between sessions.
 export function sameSavedCheckout(saved, actual) {
   const inodes = (identity) =>
     /^\d+:(\d+)\/\d+:(\d+)$/.exec(identity)?.slice(1).join("/");
@@ -274,6 +175,7 @@ export async function checkDestination(
   path,
   { rootOnly = true, signal } = {},
 ) {
+  await rejectGitOverrides(cwd, signal);
   const source = await inspectCheckout(cwd, { signal });
   const destinationCwd = resolve(cwd, path);
   const target = await inspectCheckout(destinationCwd, { rootOnly, signal });

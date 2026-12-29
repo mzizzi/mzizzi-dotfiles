@@ -8,10 +8,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import { piPackageRoot, subagentsEntry as findSubagents } from "./pi-host.mjs";
+import { piPackageRoot, subagentsPackage } from "./pi-host.mjs";
 import { fixture } from "./worktree-fixture.mjs";
 
 let cli;
@@ -23,14 +23,13 @@ if (process.platform === "linux") {
   } catch {}
 }
 
-const subagentsEntry =
+const subagents =
   cli &&
-  findSubagents(
+  subagentsPackage(
     await import(
       pathToFileURL(join(piPackageRoot(realpathSync(cli)), "dist/index.js"))
     ),
   );
-const subagents = subagentsEntry && dirname(subagentsEntry);
 for (const { name, race, childStart } of [
   { name: "enters and returns without confirmation" },
   { name: "retains late input without false completion", race: true },
@@ -49,8 +48,8 @@ for (const { name, race, childStart } of [
       skip:
         !cli || !python
           ? "Install Pi and Python 3 on Linux for PTY checks"
-          : childStart && !subagentsEntry
-            ? "Missing pi-subagents Git package in the Pi profile"
+          : childStart && !subagents
+            ? "Missing pi-subagents extension in the Pi profile"
             : false,
       timeout: 30000,
     },
@@ -61,7 +60,7 @@ for (const { name, race, childStart } of [
       writeFileSync(
         join(agentDir, "settings.json"),
         JSON.stringify({
-          packages: childStart ? [subagents] : [],
+          packages: childStart ? [subagents.root] : [],
           lastChangelogVersion: "1.5.0",
           enableInstallTelemetry: false,
           cacheWarming: "off",
@@ -112,7 +111,7 @@ for (const { name, race, childStart } of [
           ),
           "-e",
           fileURLToPath(new URL("./fixtures/worktree-cli.js", import.meta.url)),
-          ...(childStart ? ["-e", subagentsEntry] : []),
+          ...(childStart ? ["-e", subagents.entry] : []),
           "--no-skills",
           "--no-prompt-templates",
           "--no-context-files",

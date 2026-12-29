@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { subagentsEntry } from "./pi-host.mjs";
+import { subagentsPackage } from "./pi-host.mjs";
 import { join } from "node:path";
 import test from "node:test";
-import { switchWithBackgroundWork } from "../extensions/worktree/background.js";
+import { createSessionSwitcher } from "../extensions/worktree/background.js";
 import { host, runtimeHarness } from "./runtime-harness.mjs";
 import { fixture as worktreeFixture } from "./worktree-fixture.mjs";
 
@@ -64,14 +64,18 @@ function fixture(data = status(), { advertised = false, respond = true } = {}) {
         }),
       );
   });
+  const switchSession = createSessionSwitcher(pi);
+  const source = "/source.jsonl";
+  if (advertised)
+    bus.emit("subagents:rpc:v1:ready", { session: { sessionFile: source } });
   return {
-    pi,
+    switchSession,
     ui,
     requests,
     delegated,
     assertRestored() {
       assert.equal(ui.select, original);
-      assert.deepEqual(bus.eventNames(), [REQUEST]);
+      assert.deepEqual(bus.eventNames(), [REQUEST, "subagents:rpc:v1:ready"]);
       assert.ok(
         requests.every(
           ({ version, method }) => version === 1 && method === "status",
@@ -79,12 +83,15 @@ function fixture(data = status(), { advertised = false, respond = true } = {}) {
       );
     },
     switch(perform, options, withSession) {
-      return switchWithBackgroundWork(
-        pi,
-        { ui, switchSession: perform },
+      return switchSession(
+        {
+          ui,
+          switchSession: perform,
+          sessionManager: { getSessionFile: () => source },
+        },
         FILE,
         withSession,
-        { advertised, ...options },
+        options,
       );
     },
   };
@@ -184,7 +191,7 @@ test("passes through native cancellation and errors, restoring the old UI even i
     },
   };
   await assert.rejects(
-    switchWithBackgroundWork(f.pi, ctx, FILE),
+    f.switchSession(ctx, FILE),
     (caught) => caught === error,
   );
   f.assertRestored();
@@ -192,8 +199,7 @@ test("passes through native cancellation and errors, restoring the old UI even i
 
 test("leaves non-UI contexts untouched", async () => {
   const f = fixture();
-  const result = await switchWithBackgroundWork(
-    f.pi,
+  const result = await f.switchSession(
     {
       hasUI: false,
       get ui() {
@@ -310,12 +316,12 @@ test("rechecks status when the guard opens, not just before starting the switch"
   f.assertRestored();
 });
 
-const subagents = subagentsEntry(host);
+const subagents = subagentsPackage(host);
 
 test(
   "real Pi and the installed pi-subagents guard hand off a live native run",
   {
-    skip: !subagents && "Requires Pi and the Git-pinned pi-subagents checkout",
+    skip: !subagents && "Requires Pi and pi-subagents",
     timeout: 30_000,
   },
   async (t) => {
@@ -382,12 +388,9 @@ test(
     const results = [];
     const h = await runtimeHarness(sandbox, f, {
       manager,
-      resources: { additionalExtensionPaths: [subagents] },
+      resources: { additionalExtensionPaths: [subagents.entry] },
       extension(pi) {
-        let advertised = false;
-        pi.events.on("subagents:rpc:v1:ready", () => {
-          advertised = true;
-        });
+        const switchSession = createSessionSwitcher(pi);
         pi.events.on(REQUEST, (request) => requests.push(request.method));
         pi.registerCommand("test-background-switch", {
           async handler(mode, ctx) {
@@ -404,9 +407,7 @@ test(
             try {
               results.push(
                 mode === "auto"
-                  ? await switchWithBackgroundWork(pi, ctx, file, undefined, {
-                      advertised,
-                    })
+                  ? await switchSession(ctx, file)
                   : await ctx.switchSession(file),
               );
               assert.equal(ui.select, record);

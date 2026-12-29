@@ -85,7 +85,21 @@ function retry(reason) {
   return `${reason}. Wait for subagent work and result delivery to finish, then retry the worktree switch`;
 }
 
-export async function switchWithBackgroundWork(
+export function createSessionSwitcher(pi) {
+  let advertisedSession;
+  pi.events?.on("subagents:rpc:v1:ready", (event) => {
+    advertisedSession = event.session?.sessionFile;
+  });
+  return (ctx, file, withSession, options) =>
+    switchWithBackgroundWork(pi, ctx, file, withSession, {
+      ...options,
+      advertised:
+        !!advertisedSession &&
+        advertisedSession === ctx.sessionManager.getSessionFile(),
+    });
+}
+
+async function switchWithBackgroundWork(
   pi,
   ctx,
   file,

@@ -221,7 +221,9 @@ test("refuses detached HEAD reachable from a tag but not a local branch", async 
   git(f.target, "switch", "--detach", "HEAD");
   git(f.target, "commit", "--allow-empty", "-m", "detached commit");
   git(f.target, "tag", "review-tag");
-  await assertKept(f.source, checkout, /Create a branch at HEAD/);
+  git(f.target, "reflog", "expire", "--expire=now", "HEAD");
+  assert.equal(git(f.target, "reflog", "show", "HEAD"), "");
+  await assertKept(f.source, checkout, /not reachable from a local branch/);
 });
 
 test("keeps commits only recorded in the worktree HEAD reflog", async (t) => {

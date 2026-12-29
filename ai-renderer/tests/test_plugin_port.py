@@ -65,11 +65,11 @@ class PluginPortTests(unittest.TestCase):
         self.assertIn('Agent(subagent_type:', (source / "_templates/claude.md.j2").read_text())
         self.assertIn('subagent({ workflow:', (source / "_templates/pi.md.j2").read_text())
 
-    def test_pi_adaptations_keep_live_interviews_review_order_and_stop_conditions(self):
-        def body(name):
-            return skill_document(self.package(Target.PI) / "skills" / name / "SKILL.md")[1]
+    def _skill_body(self, name: str, target: Target = Target.PI) -> str:
+        return skill_document(self.package(target) / "skills" / name / "SKILL.md")[1]
 
-        interview = body("auto-brainstorm")
+    def test_pi_adaptations_keep_live_interviews_review_order_and_stop_conditions(self):
+        interview = self._skill_body("auto-brainstorm")
         self.assertIn('async: true', interview)
         self.assertIn('contact_supervisor({ reason: "need_decision"', interview)
         self.assertIn('subagent_supervisor({ action: "reply", replyTo:', interview)
@@ -83,7 +83,7 @@ class PluginPortTests(unittest.TestCase):
         self.assertNotIn("answer it and stop", interview)
         self.assertIn("It defaults to 2.", interview)
         self.assertIn("do not review again", interview)
-        quality = body("fix-quality")
+        quality = self._skill_body("fix-quality")
         self.assertIn("runs.all(", quality)
         self.assertIn('context: "fresh"', quality)
         self.assertIn("strictly read-only", quality)
@@ -94,16 +94,16 @@ class PluginPortTests(unittest.TestCase):
         self.assertIn("Do not substitute an acceptance ledger", quality)
         self.assertIn("including step 6", quality)
         self.assertIn("report its exact error and missing coverage", quality)
-        sweep = body("fix-all")
+        sweep = self._skill_body("fix-all")
         self.assertLess(sweep.index("../fix-correctness/SKILL.md"), sweep.index("../fix-quality/SKILL.md"))
         self.assertLess(sweep.index("../fix-quality/SKILL.md"), sweep.index("../fix-comments/SKILL.md"))
         self.assertIn("If fix-correctness stops without reviewing, stop", sweep)
-        plan = body("create-plan")
+        plan = self._skill_body("create-plan")
         self.assertIn("never ask the user a question", plan)
         self.assertIn("If the decider fails, report the blocker and stop", plan)
         self.assertIn("/skill:implement-plan <target file path>", plan)
         self.assertNotIn("deferred until worktree support exists", plan)
-        review = body("adversarial-review")
+        review = self._skill_body("adversarial-review")
         self.assertIn('agent: "mzizzi.adversarial-reviewer"', review)
         self.assertIn('context: "fresh"', review)
         self.assertIn("outputSchema", review)
@@ -111,38 +111,39 @@ class PluginPortTests(unittest.TestCase):
         self.assertNotIn("not Pi core", review)
         self.assertIn("Do not finish with prose", (self.package(Target.PI) / "skills/adversarial-review/scripts/lib/review.mjs").read_text())
         self.assertIn("ignore any partial artifact", review)
-        self.assertNotIn("cross-model", body("fix-correctness"))
+        self.assertNotIn("cross-model", self._skill_body("fix-correctness"))
         self.assertNotIn("codex-adversarial-review", plan)
 
     def test_worktree_policy_is_shared_across_harnesses(self):
-        def bodies(name):
-            return [
-                skill_document(self.package(target) / "skills" / name / "SKILL.md")[1]
-                for target in (Target.CLAUDE, Target.PI)
-            ]
-
-        claude, pi = bodies("prepare-feature-branch")
+        claude = self._skill_body("prepare-feature-branch", Target.CLAUDE)
+        pi = self._skill_body("prepare-feature-branch", Target.PI)
         prepare = pi[pi.index("## Step 3"):]
         self.assertEqual(prepare, claude[claude.index("## Step 3"):])
         self.assertRegex(prepare, r"`EnterWorktree`.*`path`.*<WORKTREE_PATH>")
         self.assertIn("git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD", prepare)
         self.assertRegex(prepare, r"uncommitted source edits.*missing.*transfer")
+        self.assertRegex(prepare, r"unrelated destination edits.*Step 2")
         self.assertIn('git add -- <plan dir> && git commit --only -m "plan: <SLUG>" -- <plan dir>', prepare)
 
-        for implementation in bodies("implement-plan"):
+        for target in Target:
+            implementation = self._skill_body("implement-plan", target)
             self.assertRegex(implementation, r"prepared checkout.*absolute path.*plan document")
             self.assertIn("--plan <plan document path> --strictness=high --apply=all", implementation)
 
-        claude, pi = bodies("review-pr")
+        claude = self._skill_body("review-pr", Target.CLAUDE)
+        pi = self._skill_body("review-pr", Target.PI)
         self.assertIn('ExitWorktree(action: "keep")', claude)
         self.assertNotIn("ExitWorktree", pi)
-        for review in (claude, pi):
+        self.assertIn("`pwd -P`", pi)
+        for review, destination in ((claude, "<start>"), (pi, "<cwd>")):
             steps = (
                 "git worktree add --detach",
                 "`EnterWorktree`",
                 "--apply=none --base origin/<baseRefName>",
-                "`EnterWorktree` alone with `path` set to `<start>`",
+                f"`EnterWorktree` alone with `path` set to `{destination}`",
                 "git rev-parse --show-toplevel",
+                "reflog",
+                "git status --porcelain --ignored --untracked-files=all",
                 "git worktree remove <path>",
             )
             position = 0
@@ -151,20 +152,21 @@ class PluginPortTests(unittest.TestCase):
             self.assertNotIn("git worktree remove --force", review)
 
     def test_pi_delegation_uses_the_prepared_checkout(self):
-        def body(name):
-            return skill_document(self.package(Target.PI) / "skills" / name / "SKILL.md")[1]
-
-        prepare = body("prepare-feature-branch")
+        prepare = self._skill_body("prepare-feature-branch")
         self.assertNotIn("rerun the same command with elevated permissions", prepare)
         self.assertIn("Require `ACTION=stay`", prepare)
         self.assertIn("`PLAN_DIR_DIRTY=no` and `OTHER_DIRTY=no`", prepare)
         self.assertIn("stop before mutation", prepare)
-        implementation = body("implement-plan")
+        implementation = self._skill_body("implement-plan")
         self.assertIn("delegated checkout check", implementation)
         self.assertIn("needs the nested `subagent` tool", implementation)
-        self.assertLess(implementation.index("../prepare-feature-branch/SKILL.md"), implementation.index("## Step 2"))
-        self.assertLess(implementation.index("Create one task per"), implementation.index("subagent({"))
-        self.assertLess(implementation.index("subagent({"), implementation.index("../fix-all/SKILL.md"))
+        _, preparation, tracking, delegation, review, _ = re.split(
+            r"^## Step [1-5]:", implementation, flags=re.M
+        )
+        self.assertIn("../prepare-feature-branch/SKILL.md", preparation)
+        self.assertIn("TaskUpdate", tracking)
+        self.assertIn("subagent({", delegation)
+        self.assertIn("../fix-all/SKILL.md", review)
         self.assertIn("for a phase that is large or independent", implementation)
         self.assertIn('cwd:"<selected absolute cwd>"', implementation)
         self.assertIn('options:{context:"fresh"}', implementation)

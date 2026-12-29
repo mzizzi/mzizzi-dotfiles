@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { resolveSubagentsRoot } from "../../../tests/support/pi-subagents-import.mjs";
 
-export function subagentsEntry(host) {
+export function subagentsPackage(host) {
   if (!host) return;
   const cwd = process.cwd();
   const agentDir = host.getAgentDir();
@@ -18,8 +18,13 @@ export function subagentsEntry(host) {
     if (error.message.startsWith("Install pi-subagents")) return;
     throw error;
   }
-  const entry = resolve(root, "index.ts");
-  if (existsSync(entry)) return entry;
+  const manifest = JSON.parse(
+    readFileSync(resolve(root, "package.json"), "utf8"),
+  );
+  const [extension] = manifest.pi?.extensions ?? [];
+  if (!extension) return;
+  const entry = resolve(root, extension);
+  if (existsSync(entry)) return { root, entry };
 }
 
 export function piPackageRoot(cliRealPath) {
