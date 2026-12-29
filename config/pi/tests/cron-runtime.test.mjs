@@ -123,11 +123,7 @@ hostTest("jobs survive reload and resume but not new or forked sessions", async 
 hostTest("a worktree switch completes while a job waits and leaves the job behind", async (t) => {
   const f = fixture(t);
   const h = await cronHarness(t, f);
-  h.onConfirm(async () => {
-    await sleep(400);
-    return true;
-  });
-  h.responses.push([create("200", "scheduled check")]);
+  h.responses.push([create("200", "scheduled check")], [call("hold")]);
   await h.prompt([call("EnterWorktree", { path: f.target })]);
   assert.equal(h.runtime.cwd, f.target);
   await sleep(QUIET_MS);

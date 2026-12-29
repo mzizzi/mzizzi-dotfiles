@@ -87,33 +87,29 @@ A prompt appears as a user message. `/skill:name`, prompt templates, and extensi
 
 ## Worktrees (interactive pilot)
 
-`extensions/worktree/` adds `EnterWorktree({path})` and `ExitWorktree({action:"keep"})`. It enters existing registered worktrees, including dirty and detached checkouts. The tool schemas advertise only these supported arguments; `name`, removal, and discard requests remain unsupported. It never creates, cleans, or removes a checkout or branch. Git policy stays in the skills.
+Use a saved interactive parent session. Ask Pi to enter a registered worktree by path, or create or reuse a worktree by name. Named creation starts at local HEAD under the primary checkout's `.claude/worktrees/` directory. To use a specific branch name, create the checkout with Git and enter it by path. Dirty and detached checkouts are valid destinations.
 
-Use a persisted interactive parent session. Call each transition alone. Finish all child work, interviews, and pending results before switching. Confirm that condition in the dialog. If pi-subagents reveals live work, choose **Stay**, not Take or Leave. The extension cannot enumerate every child; unattended or live-child switching is unsupported.
+Call each worktree tool alone. Pi copies the conversation, tasks, and compaction history to a new session at the destination. Work continues automatically after Pi checks the new directory and the source transcript. Pi loads the destination's instructions and resources under normal project trust. Keep the extension and active skill sources at stable user-level paths.
 
-Pi replaces the runtime and copies the active conversation, tasks, and compaction history into a new session at the destination. The session ID/file changes. A tool result of **scheduled** is not success: continuation starts only after the fresh runtime checks its cwd and source transcript. Destination settings, instructions, and resources reload under normal project trust. Keep the extension and active skill sources at stable user-level paths.
+Pi transfers supervision of eligible running children through pi-subagents. Children keep their working directories. Their messages and results go to the new parent session. Finish workflows, nested work, supervisor questions, and pending result delivery before a switch. If the guard changes, Pi can still show its native prompt.
 
 Exit returns to the exact first-entry cwd, including a subdirectory. Path hops retain that first origin; there is no nesting stack. A review started from a feature worktree must return by path to that feature worktree, not unconditionally exit. Implementation does not automatically exit.
 
 ### Cancellation and recovery
 
-New input normally cancels the pending switch in the source session. The settled command returns before a deferred dispatch starts replacement, so accepted settlement input reaches its hooks first. Shutdown cancels that dispatch. The extension blocks mixed tool batches, other tools, and `!`/`!!` while pending. It also checks the source transcript before allowing destination continuation. Pi has no atomic queue/switch API: late cancellation during another extension's switch guard can leave a prepared destination runtime. That runtime blocks tools and does not continue the skill. No automatic rollback is available after teardown.
+New input cancels a pending switch. If input reaches the source during teardown, Pi tries to reopen that session. Run `/worktree-status` to check the current directory and return path. The native session directory controls where tools run. A fork, interrupted switch, or missing checkout can invalidate the return path without blocking other work. In that case, enter the desired checkout by path.
 
-1. Run `/worktree-status` to see native cwd, state, and source/destination session paths.
-2. In a source session with pending state, run `/worktree-cancel` before retrying. Reload/crash never replays an intent automatically.
-3. If replacement failed, restart with `pi --session <source-session-file>` from the error. Keep both transcripts until recovery completes.
-
-Use the replacement session path to resume work. Directory-scoped `--continue` in the old checkout can select the pre-switch conversation. Conflicting `/tree` state or missing checkout identity blocks transitions; resume a known session rather than guessing the origin. Shutdown never removes worktrees.
+Resume in the destination directory. Directory-scoped `--continue` in the source checkout can select the pre-switch conversation. Shutdown keeps all worktrees. Explicit removal runs only after a successful return. It preserves branches and refuses unsafe checkouts, including those with ignored files or commits that only the checkout's HEAD reflog retains.
 
 This is cwd switching, not filesystem isolation. Absolute paths, custom tools, fixed-scope MCP servers, and remote services can still access elsewhere. Trusted extension hooks can run before tool guards. The tools do not add Claude permission escalation, preapproval, sandboxing, or worktree hooks.
 
 ### Compatibility and checks
 
-Host contract tests target Pi 1.6.1. The skill pilot uses pi-subagents 0.87.0 and the local task extension. Test newer versions before relying on them. Linux is the checked platform. Native Windows/Git Bash checks are outside the current sandbox scope.
+The worktree checks run on Pi 1.12.0 with pi-subagents 0.87.0 and the local task extension. Test newer versions before relying on them. Linux is the checked platform. Native Windows/Git Bash checks are outside the current sandbox scope.
 
 Real-host tests use a local scripted provider, disposable repositories, and Pi's actual runtime/file loader. They cover mixed batches, replacement, relative tools, tasks/history, dirty/detached paths, source subdirectories, path hops, queues, and failures. They make no model requests.
 
-Linux pseudo-terminal tests run the real CLI with isolated profiles and a scripted provider. They check entry/return dialogs, late terminal input without false completion, and a native child/supervisor request and reply after entry. A real stdio MCP fixture checks its cwd, shutdown, and reconnection after entry, a dropped connection, and return. These bounded checks do not prove every terminal race, arbitrary MCP behavior, or full model-driven skill parity.
+Linux pseudo-terminal tests run the real CLI with isolated profiles and a scripted provider. They check prompt-free entry and return, cancellation on late input, and child requests and replies after entry. They also check that a running child keeps its working directory and delivers its result to the new session. A real stdio MCP fixture checks its cwd, shutdown, and reconnection after entry, a dropped connection, and return. These bounded checks do not prove every terminal race, arbitrary MCP behavior, or full model-driven skill parity.
 
 ## Tests
 

@@ -1,29 +1,28 @@
-import { execFile } from "node:child_process";
-import { realpath, stat } from "node:fs/promises";
-import { resolve } from "node:path";
-import { promisify } from "node:util";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { runGit } from "./git.js";
 
-const execute = promisify(execFile);
+export function containsPath(root, path) {
+  const rel = relative(root, path);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
 
-async function git(cwd, args, signal) {
+export async function git(cwd, args, { signal } = {}) {
   try {
-    const { stdout } = await execute("git", args, {
-      cwd,
+    const { stdout } = await runGit(cwd, args, {
       signal,
-      timeout: 15_000,
-      maxBuffer: 4 * 1024 * 1024,
-      encoding: "utf8",
       env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
     });
     return stdout;
   } catch (error) {
+    signal?.throwIfAborted();
     throw new Error(
       `Git inspection failed in ${cwd}: ${error.stderr || error.message}`,
     );
   }
 }
 
-const line = (text) => text.replace(/\r?\n$/, "");
+export const line = (text) => text.replace(/\r?\n$/, "");
 
 export function parseWorktrees(output) {
   const trees = [];
@@ -44,16 +43,25 @@ export function parseWorktrees(output) {
   return trees;
 }
 
-/** Read-only Git inspection. Accept subdirectories only for source/origin inspection. */
-export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
+export async function rejectGitOverrides(cwd, signal) {
+  const localVars = await git(cwd, ["rev-parse", "--local-env-vars"], {
+    signal,
+  });
+  const overrides = line(localVars)
+    .split(/\r?\n/)
+    .filter((key) => process.env[key] !== undefined);
+  if (overrides.length)
+    throw new Error(
+      `Unset Git overrides (${overrides.join(", ")}) before retrying.`,
+    );
+}
+
+export async function readCheckout(cwd, { rootOnly = false, signal } = {}) {
   const canonical = await realpath(cwd);
+  const inspect = (args) => git(canonical, args, { signal });
   const root = await realpath(
     line(
-      await git(
-        canonical,
-        ["rev-parse", "--path-format=absolute", "--show-toplevel"],
-        signal,
-      ),
+      await inspect(["rev-parse", "--path-format=absolute", "--show-toplevel"]),
     ),
   );
   if (rootOnly && canonical !== root)
@@ -62,18 +70,18 @@ export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
     );
   const commonDir = await realpath(
     line(
-      await git(
-        canonical,
-        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-        signal,
-      ),
+      await inspect([
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+      ]),
     ),
   );
   const gitDir = await realpath(
-    line(await git(canonical, ["rev-parse", "--absolute-git-dir"], signal)),
+    line(await inspect(["rev-parse", "--absolute-git-dir"])),
   );
   const records = parseWorktrees(
-    await git(canonical, ["worktree", "list", "--porcelain", "-z"], signal),
+    await inspect(["worktree", "list", "--porcelain", "-z"]),
   );
   const matches = [];
   for (const record of records) {
@@ -95,11 +103,17 @@ export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
     throw new Error(
       "Worktree registration is missing, stale, bare, or ambiguous.",
     );
-  const status = await git(
-    canonical,
-    ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
-    signal,
-  );
+  if (matches[0] !== records[0])
+    await checkWorktreeBacklink({ commonDir, gitDir, root });
+  return { canonical, root, commonDir, gitDir, record: matches[0], records };
+}
+
+/** Inspect a registered checkout, optionally requiring its root directory. */
+export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
+  return checkoutIdentity(await readCheckout(cwd, { rootOnly, signal }));
+}
+
+export async function checkoutIdentity({ root, commonDir, gitDir, record }) {
   const rootStat = await stat(root, { bigint: true });
   const gitStat = await stat(gitDir, { bigint: true });
   return {
@@ -107,19 +121,52 @@ export async function inspectCheckout(cwd, { rootOnly = false, signal } = {}) {
     root,
     commonDir,
     gitDir,
-    branch: matches[0].branch?.replace(/^refs\/heads\//, "") ?? null,
-    detached: matches[0].detached === true,
-    dirty: status.length > 0,
+    branch: record.branch?.replace(/^refs\/heads\//, "") ?? null,
+    detached: record.detached === true,
   };
 }
 
-export function sameCheckout(a, b) {
+export async function isDirty(root, signal) {
+  const status = await git(
+    root,
+    ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
+    { signal },
+  );
+  return status.length > 0;
+}
+
+async function checkWorktreeBacklink({ commonDir, gitDir, root }) {
+  if (gitDir === commonDir)
+    throw new Error(
+      `Checkout is not linked to its worktree registration: ${root}`,
+    );
+  // A copied .git file can look registered while pointing at another worktree.
+  const gitFile = line(await readFile(join(gitDir, "gitdir"), "utf8"));
+  if ((await realpath(resolve(gitDir, gitFile))) !== join(root, ".git"))
+    throw new Error(
+      `Worktree registration points to another checkout: ${root}`,
+    );
+}
+
+function samePaths(a, b) {
   return (
-    !!a?.identity &&
-    a.identity === b?.identity &&
-    a.root === b.root &&
-    a.commonDir === b.commonDir &&
-    a.gitDir === b.gitDir
+    a.root === b.root && a.commonDir === b.commonDir && a.gitDir === b.gitDir
+  );
+}
+
+export function sameCheckout(a, b) {
+  return !!a?.identity && a.identity === b?.identity && samePaths(a, b);
+}
+
+// A remount can change device numbers between sessions.
+export function sameSavedCheckout(saved, actual) {
+  const inodes = (identity) =>
+    /^\d+:(\d+)\/\d+:(\d+)$/.exec(identity)?.slice(1).join("/");
+  const recorded = inodes(saved?.identity);
+  return (
+    !!recorded &&
+    recorded === inodes(actual.identity) &&
+    samePaths(saved, actual)
   );
 }
 
@@ -128,6 +175,7 @@ export async function checkDestination(
   path,
   { rootOnly = true, signal } = {},
 ) {
+  await rejectGitOverrides(cwd, signal);
   const source = await inspectCheckout(cwd, { signal });
   const destinationCwd = resolve(cwd, path);
   const target = await inspectCheckout(destinationCwd, { rootOnly, signal });
