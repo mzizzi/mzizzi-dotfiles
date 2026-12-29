@@ -6,7 +6,6 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 import tasks from "../extensions/tasks/index.js";
 import worktree from "../extensions/worktree/index.js";
-import { restoreState } from "../extensions/worktree/transition.js";
 import { response, scriptedProvider } from "./fixtures/scripted-response.mjs";
 
 let hostPath = process.env.PI_WORKTREE_HOST;
@@ -73,8 +72,8 @@ export async function runtimeHarness(t, f, options = {}) {
   let runtime;
   let failReplacement = false;
   let cancelSwitch = false;
-  let onConfirm;
   let transitionFinished;
+  const prompts = [];
   const settingsManager = SettingsManager.inMemory({
     packages: options.packages ?? [],
     compaction: { enabled: false },
@@ -181,7 +180,14 @@ export async function runtimeHarness(t, f, options = {}) {
     await session.bindExtensions({
       mode: "tui",
       uiContext: {
-        confirm: async (...args) => (onConfirm ? onConfirm(...args) : true),
+        confirm: async (title) => {
+          prompts.push(title);
+          return false;
+        },
+        select: async (title) => {
+          prompts.push(title);
+          return undefined;
+        },
         notify: (message) => notices.push(message),
         setWidget() {},
         setStatus() {},
@@ -209,6 +215,7 @@ export async function runtimeHarness(t, f, options = {}) {
     seen,
     errors,
     notices,
+    prompts,
     async prompt(content, request = "fixture request") {
       const commandDone = new Promise((resolve) => {
         transitionFinished = resolve;
@@ -216,7 +223,8 @@ export async function runtimeHarness(t, f, options = {}) {
       const source = runtime.session;
       responses.push(content);
       await source.prompt(request);
-      if (restoreState(source.sessionManager)?.status === "pending")
+      const last = source.messages.at(-1);
+      if (last?.role === "toolResult" && last.details?.transitionId)
         await commandDone;
       await runtime.session.waitForIdle();
       transitionFinished = undefined;
@@ -226,9 +234,6 @@ export async function runtimeHarness(t, f, options = {}) {
     },
     cancelSwitch: () => {
       cancelSwitch = true;
-    },
-    onConfirm: (handler) => {
-      onConfirm = handler;
     },
   };
 }

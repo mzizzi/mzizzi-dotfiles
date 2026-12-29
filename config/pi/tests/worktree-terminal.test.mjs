@@ -8,10 +8,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import { piPackageRoot } from "./pi-host.mjs";
+import { piPackageRoot, subagentsEntry as findSubagents } from "./pi-host.mjs";
 import { fixture } from "./worktree-fixture.mjs";
 
 let cli;
@@ -23,22 +23,35 @@ if (process.platform === "linux") {
   } catch {}
 }
 
-const subagents = join(
-  process.env.HOME,
-  ".pi/agent/npm/node_modules/pi-subagents",
-);
-for (const { race, childRoundTrip } of [
-  {},
-  { race: true },
-  { childRoundTrip: true },
+const subagentsEntry =
+  cli &&
+  findSubagents(
+    await import(
+      pathToFileURL(join(piPackageRoot(realpathSync(cli)), "dist/index.js"))
+    ),
+  );
+const subagents = subagentsEntry && dirname(subagentsEntry);
+for (const { name, race, childStart } of [
+  { name: "enters and returns without confirmation" },
+  { name: "retains late input without false completion", race: true },
+  {
+    name: "completes a native child/supervisor round trip after entry",
+    childStart: "target",
+  },
+  {
+    name: "takes a running native child across entry without confirmation",
+    childStart: "source",
+  },
 ]) {
   test(
-    `real Linux terminal ${childRoundTrip ? "completes a local child/supervisor round trip after entry" : race ? "retains late input without false completion" : "enters and returns through real confirmation dialogs"}`,
+    `real Linux terminal ${name}`,
     {
       skip:
-        !cli || !python || (childRoundTrip && !existsSync(subagents))
-          ? "Install Pi, pi-subagents, and Python 3 on Linux for PTY checks"
-          : false,
+        !cli || !python
+          ? "Install Pi and Python 3 on Linux for PTY checks"
+          : childStart && !subagentsEntry
+            ? "Missing pi-subagents Git package in the Pi profile"
+            : false,
       timeout: 30000,
     },
     (t) => {
@@ -48,7 +61,7 @@ for (const { race, childRoundTrip } of [
       writeFileSync(
         join(agentDir, "settings.json"),
         JSON.stringify({
-          packages: childRoundTrip ? [subagents] : [],
+          packages: childStart ? [subagents] : [],
           lastChangelogVersion: "1.5.0",
           enableInstallTelemetry: false,
           cacheWarming: "off",
@@ -56,14 +69,16 @@ for (const { race, childRoundTrip } of [
           retry: { enabled: false },
         }),
       );
-      if (childRoundTrip) {
+      if (childStart) {
         mkdirSync(join(agentDir, "extensions"));
         symlinkSync(
           fileURLToPath(new URL("./fixtures/worktree-cli.js", import.meta.url)),
           join(agentDir, "extensions/provider.js"),
         );
         symlinkSync(
-          fileURLToPath(new URL("./fixtures/scripted-response.mjs", import.meta.url)),
+          fileURLToPath(
+            new URL("./fixtures/scripted-response.mjs", import.meta.url),
+          ),
           join(agentDir, "extensions/scripted-response.mjs"),
         );
         mkdirSync(join(agentDir, "agents"));
@@ -77,7 +92,14 @@ for (const { race, childRoundTrip } of [
         target: f.target,
         agentDir,
         race,
-        childRoundTrip,
+        childStart,
+        transfer:
+          childStart === "source"
+            ? {
+                childReady: join(f.dir, "child-ready"),
+                parentEntered: join(f.dir, "parent-entered"),
+              }
+            : undefined,
         hostRoot: piPackageRoot(realpathSync(cli)),
         events: join(f.dir, "terminal-events.jsonl"),
         terminalOutput: join(f.dir, "terminal-output.log"),
@@ -90,7 +112,7 @@ for (const { race, childRoundTrip } of [
           ),
           "-e",
           fileURLToPath(new URL("./fixtures/worktree-cli.js", import.meta.url)),
-          ...(childRoundTrip ? ["-e", join(subagents, "index.js")] : []),
+          ...(childStart ? ["-e", subagentsEntry] : []),
           "--no-skills",
           "--no-prompt-templates",
           "--no-context-files",
@@ -121,20 +143,34 @@ for (const { race, childRoundTrip } of [
           timeout: 25000,
         },
       );
-      assert.equal(result.status, 0, result.stderr || result.error?.message);
+      const terminal = existsSync(config.terminalOutput)
+        ? readFileSync(config.terminalOutput, "utf8").slice(-4000)
+        : "";
+      assert.equal(
+        result.status,
+        0,
+        [result.stderr, result.error?.message, terminal]
+          .filter(Boolean)
+          .join("\n"),
+      );
       const receipt = JSON.parse(result.stdout);
-      const terminal = readFileSync(config.terminalOutput, "utf8");
-      assert.equal(receipt.deadlineExceeded, false, terminal.slice(-4000));
       const events = existsSync(config.events)
         ? readFileSync(config.events, "utf8").trim().split("\n").map(JSON.parse)
         : [];
+      assert.deepEqual(
+        events.filter((event) => event.type === "prompt"),
+        [],
+        "The fixture must not encounter a blocking prompt",
+      );
+      assert.equal(receipt.deadlineExceeded, false, terminal);
+      assert.equal(receipt.exitCode, 0, terminal);
       const completions = events.filter(
         (event) =>
           event.type === "custom" &&
           event.customType === "mzizzi-worktree-completed",
       );
       if (race) {
-        assert.equal(receipt.injected, true, terminal.slice(-4000));
+        assert.equal(receipt.injected, true, terminal);
         assert.ok(
           events.some(
             (event) =>
@@ -143,46 +179,78 @@ for (const { race, childRoundTrip } of [
         );
         assert.equal(completions.length, 0, JSON.stringify(events));
       } else {
-        assert.equal(receipt.exitCode, 0, terminal.slice(-4000));
-        assert.equal(receipt.answers.length, 2);
         assert.deepEqual(
           events
             .filter((event) => event.type === "start" && !event.child)
             .map((event) => event.cwd),
           [f.source, f.target, f.source],
         );
-        assert.equal(completions.length, 2, JSON.stringify(events));
-        if (childRoundTrip) {
-          assert.ok(
-            events.some(
-              (event) =>
-                event.type === "start" && event.child && event.cwd === f.target,
-            ),
+        assert.deepEqual(
+          completions.map(({ cwd, content }) => [cwd, content]),
+          [
+            [f.target, `Entered worktree: ${f.target}`],
+            [f.source, `Returned to: ${f.source}`],
+          ],
+          JSON.stringify(events),
+        );
+        if (childStart) {
+          const childCwd = f[childStart];
+          assert.deepEqual(
+            events
+              .filter((event) => event.type === "start" && event.child)
+              .map((event) => event.cwd),
+            [childCwd],
           );
+          const entryIndex = events.indexOf(completions[0]);
+          const inWorktree = events.slice(
+            entryIndex + 1,
+            events.indexOf(completions[1]),
+          );
+          const pwdEvents =
+            childStart === "source" ? events.slice(0, entryIndex) : inWorktree;
           assert.ok(
-            events.some(
+            pwdEvents.some(
               (event) =>
                 event.type === "tool" &&
                 event.child &&
                 event.name === "bash" &&
-                event.text?.trim() === f.target,
+                !event.error &&
+                event.text?.trim() === childCwd,
             ),
+            "Child pwd did not match its launch directory",
           );
           assert.ok(
-            events.some(
+            inWorktree.some(
               (event) =>
                 event.type === "tool" &&
-                event.name === "contact_supervisor" &&
-                event.text?.includes("PARENT_ACK"),
-            ),
-          );
-          assert.ok(
-            events.some(
-              (event) =>
-                event.type === "tool" &&
+                !event.child &&
+                event.cwd === f.target &&
                 event.name === "subagent_supervisor" &&
                 !event.error,
             ),
+            "Parent did not reply from the worktree",
+          );
+          assert.ok(
+            inWorktree.some(
+              (event) =>
+                event.type === "tool" &&
+                event.child &&
+                event.cwd === childCwd &&
+                event.name === "contact_supervisor" &&
+                !event.error &&
+                event.text?.includes("PARENT_ACK"),
+            ),
+            "Child did not receive the reply in its launch directory",
+          );
+          assert.ok(
+            inWorktree.some(
+              (event) =>
+                event.type === "custom" &&
+                event.cwd === f.target &&
+                event.customType === "subagent-notify" &&
+                event.content.includes(`CHILD_WORKTREE_COMPLETE ${childCwd}`),
+            ),
+            "Parent did not receive the completed child result in the worktree",
           );
         }
       }

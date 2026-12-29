@@ -16,11 +16,11 @@ Confirm the scope back to the user in one line before moving on, so a misread is
 
 ## Step 1: Prepare the feature branch
 
-Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-feature-branch/SKILL.md` with arguments `<plan directory>`. In an interactive parent, return here after branch preparation, including completed worktree entry, before Step 2. In a subagent, use the delegated checkout check in that skill instead. Use the plan in the assigned checkout for every phase, review and follow-up. Send blocking decisions to the supervisor.
+Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-feature-branch/SKILL.md` with arguments `<plan directory>`. In an interactive parent, continue to Step 2 after branch preparation is complete. In a subagent, use the delegated checkout check instead and send blocking decisions to the supervisor.
 
-Prepare the branch before implementation; Step 4 reviews that checkout's working diff. The skill derives the name, reuses existing feature work for this plan or creates it, commits the plan document onto the branch, and announces the result. An untracked plan directory is expected there and needs no intervention; unrelated pending edits get put to the user as a choice, so relay whatever they decided rather than re-litigating it here.
+Prepare the branch before implementation; Step 4 reviews that checkout's working diff. The skill derives the name, reuses existing feature work for this plan or creates it, commits the plan document onto the branch, and announces the result. Keep any decisions made about pending edits in that step.
 
-Keep referencing the plan by its Step 0 absolute path. Entering a worktree changes the cwd; that path still resolves.
+Use the absolute path to the plan document in the prepared checkout for every phase, review and follow-up.
 
 ## Step 2: Seed the task list
 
@@ -47,7 +47,7 @@ Leave the changes uncommitted on the Step 1 branch. All three passes ahead read 
 
 Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--plan <plan document path> --strictness=high --apply=all`. Use the same checkout and uncommitted diff. Return here afterward.
 
-`<plan document path>` is the file from Step 0. No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
+`<plan document path>` is the plan document in the prepared checkout. No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
 
 That skill runs the correctness, quality, and comment passes in order over the working-tree diff, steers the first two toward plan fidelity, applies every valid fix, writes anything still deferred into the plan's `## Follow-ups`, and verifies afterwards. Read its per-pass report and carry each outcome into Step 5 separately.
 
@@ -57,7 +57,7 @@ If it reports a review was unavailable, a verification failure, or an applied cl
 
 The user can read the diff and the plan themselves, so cover what they need to decide or know:
 
-- The **feature branch**, and the **worktree path** when applicable (both announced in Step 1), so the summary is self-contained. Do not automatically exit. The worktree stays after shutdown; include the replacement session path if entry occurred.
+- The **feature branch**, and the **worktree path** when applicable (both announced in Step 1), so the summary is self-contained. Leave the implementation checkout active for review or PR work.
 - What was implemented, from which plan and scope.
 - Deviations from the plan, and why.
 - Each pass's outcome, reported separately since they answer different questions: findings raised, fixed inline, and deferred for the correctness and quality passes; what it cut for the comment pass. If any was unavailable, say so and why.

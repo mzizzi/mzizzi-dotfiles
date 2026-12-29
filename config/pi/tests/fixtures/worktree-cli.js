@@ -1,5 +1,17 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { response, scriptedProvider } from "./scripted-response.mjs";
+
+async function waitForFile(path, turnSignal) {
+  const timeout = AbortSignal.timeout(15_000);
+  const signal = turnSignal ? AbortSignal.any([turnSignal, timeout]) : timeout;
+  while (!existsSync(path)) await delay(25, undefined, { signal });
+}
 
 export default function (pi) {
   const config = JSON.parse(
@@ -7,26 +19,28 @@ export default function (pi) {
   );
   const log = (event) =>
     appendFileSync(config.events, `${JSON.stringify(event)}\n`);
+  const child = process.env.PI_SUBAGENT_CHILD === "1";
   let cwd;
   let finished = false;
+  let returned = false;
   pi.on("session_start", (_event, ctx) => {
     cwd = ctx.cwd;
     log({
       type: "start",
       cwd,
-      child: process.env.PI_SUBAGENT_CHILD === "1",
+      child,
       pid: process.pid,
       file: ctx.sessionManager.getSessionFile(),
     });
   });
   pi.on("ui_prompt_start", (event) =>
-    log({ type: "dialog", title: event.title }),
+    log({ type: "prompt", kind: event.kind, title: event.title }),
   );
   pi.on("tool_execution_end", (event) =>
     log({
       type: "tool",
       cwd,
-      child: process.env.PI_SUBAGENT_CHILD === "1",
+      child,
       name: event.toolName,
       error: event.isError,
       text: event.result?.content
@@ -42,13 +56,34 @@ export default function (pi) {
     log({ type: "late-guard" });
     await new Promise((resolve) => setTimeout(resolve, 500));
   });
+  if (config.transfer) {
+    pi.on("turn_end", async (event, ctx) => {
+      const ran = (tool) =>
+        event.toolResults.some(
+          (result) => result.toolName === tool && !result.isError,
+        );
+      if (child && ran("bash")) {
+        writeFileSync(config.transfer.childReady, "");
+        await waitForFile(config.transfer.parentEntered, ctx.signal);
+      } else if (!child && cwd === config.source && ran("subagent")) {
+        await waitForFile(config.transfer.childReady, ctx.signal);
+      }
+    });
+  }
   pi.on("message_end", (event) => {
-    if (event.message.role === "custom")
+    if (event.message.role === "custom") {
       log({
         type: "custom",
+        cwd,
         customType: event.message.customType,
         content: event.message.content,
       });
+      if (event.message.customType === "mzizzi-worktree-completed") {
+        returned = cwd === config.source;
+        if (config.transfer && cwd === config.target)
+          writeFileSync(config.transfer.parentEntered, "");
+      }
+    }
     if (event.message.role === "assistant") {
       const text = event.message.content
         .filter((part) => part.type === "text")
@@ -64,52 +99,52 @@ export default function (pi) {
     "terminal-fixture",
     scriptedProvider("Local terminal fixture", (model, context) => {
       const messages = JSON.stringify(context.messages);
-      const cancelled = messages.includes("CANCEL_TERMINAL_INPUT");
-      const returned =
-        cwd === config.source && messages.includes("Worktree exit completed.");
-      let content =
-        cancelled || returned
-          ? [{ type: "text", text: "TERMINAL_FIXTURE_COMPLETE" }]
-          : [
-              {
-                type: "toolCall",
-                id: `transition-${Date.now()}`,
-                name: cwd === config.source ? "EnterWorktree" : "ExitWorktree",
-                arguments:
-                  cwd === config.source
-                    ? { path: config.target }
-                    : { action: "keep" },
-              },
-            ];
-      if (config.childRoundTrip && !cancelled && !returned) {
+      const text = (text) => response([{ type: "text", text }], model);
+      const call = (name, args) =>
+        response(
+          [
+            {
+              type: "toolCall",
+              id: `${name}-${Date.now()}`,
+              name,
+              arguments: args,
+            },
+          ],
+          model,
+        );
+      if (returned || messages.includes("CANCEL_TERMINAL_INPUT"))
+        return text("TERMINAL_FIXTURE_COMPLETE");
+      if (config.childStart) {
         const result = (name) =>
           context.messages.findLast(
             (message) =>
               message.role === "toolResult" && message.toolName === name,
           );
-        const call = (name, args) => [
-          {
-            type: "toolCall",
-            id: `${name}-${Date.now()}`,
-            name,
-            arguments: args,
-          },
-        ];
-        if (process.env.PI_SUBAGENT_CHILD === "1") {
-          if (!result("bash")) content = call("bash", { command: "pwd" });
-          else if (!result("contact_supervisor"))
-            content = call("contact_supervisor", {
+        if (child) {
+          if (!result("bash")) return call("bash", { command: "pwd" });
+          const reply = result("contact_supervisor");
+          if (!reply)
+            return call("contact_supervisor", {
               reason: "need_decision",
               message: "LOCAL_CHILD_REQUEST",
             });
-          else
-            content = [
-              {
-                type: "text",
-                text: `CHILD_WORKTREE_COMPLETE ${cwd} ${JSON.stringify(result("contact_supervisor").content)}`,
-              },
-            ];
-        } else if (cwd === config.target) {
+          return text(
+            `CHILD_WORKTREE_COMPLETE ${cwd} ${JSON.stringify(reply.content)}`,
+          );
+        }
+        if (cwd === config[config.childStart] && !result("subagent")) {
+          if (!result("subagents_enable")) return call("subagents_enable", {});
+          return call("subagent", {
+            agent: "fixture-probe",
+            task: "Check cwd, ask the supervisor, and return the acknowledged result.",
+            async: true,
+            options: {
+              context: "fresh",
+              acceptance: { level: "none", reason: "read-only fixture" },
+            },
+          });
+        }
+        if (cwd === config.target) {
           const visible = context.messages
             .map((message) =>
               typeof message.content === "string"
@@ -121,31 +156,19 @@ export default function (pi) {
             )
             .join("\n");
           const request = visible.match(/replyTo:\s*"([a-f0-9-]{36})"/);
-          if (!result("subagents_enable"))
-            content = call("subagents_enable", {});
-          else if (!result("subagent"))
-            content = call("subagent", {
-              agent: "fixture-probe",
-              task: "Check cwd, ask the supervisor, and return the acknowledged result.",
-              cwd,
-              async: true,
-              options: {
-                context: "fresh",
-                acceptance: { level: "none", reason: "read-only fixture" },
-              },
-            });
-          else if (request && !result("subagent_supervisor"))
-            content = call("subagent_supervisor", {
+          if (request && !result("subagent_supervisor"))
+            return call("subagent_supervisor", {
               action: "reply",
               replyTo: request[1],
               message: "PARENT_ACK",
             });
-          else if (messages.includes("CHILD_WORKTREE_COMPLETE"))
-            content = call("ExitWorktree", { action: "keep" });
-          else content = [{ type: "text", text: "WAITING_FOR_CHILD" }];
+          if (!messages.includes("CHILD_WORKTREE_COMPLETE"))
+            return text("WAITING_FOR_CHILD");
         }
       }
-      return response(content, model);
+      return cwd === config.source
+        ? call("EnterWorktree", { path: config.target })
+        : call("ExitWorktree", { action: "keep" });
     }),
   );
 }

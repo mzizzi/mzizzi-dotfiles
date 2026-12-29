@@ -17,11 +17,11 @@ First record `<start>` as `git rev-parse --show-toplevel` and `<root>`, the main
 1. `gh pr view <arg> --json number,baseRefName,headRefOid`.
 2. `git fetch origin pull/<number>/head <baseRefName>`.
 3. `git worktree add --detach <root>/.claude/worktrees/review-pr-<number> <headRefOid>`.
-4. Call `EnterWorktree({path:"<that path>"})` alone, with no outstanding child work. Retain `bindingWasActive` from its result. Wait for completed entry before review; on failure, skip review.
+4. Call `EnterWorktree({path: "<that path>"})` by itself. On success, continue automatically at step 5. If entry fails, skip review and go to step 6.
 5. Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--apply=none --base origin/<baseRefName>`. Return here afterward.
 6. After all reviewers finish, clean up even if review failed:
-   - If entry completed, return alone: `EnterWorktree({path:"<start>"})` when `bindingWasActive`, otherwise `ExitWorktree({action:"keep"})`. Wait for completed return. If return fails, keep the review checkout and report it.
-   - Run `git worktree remove <path>` from the starting checkout. If Git refuses or review left edits, keep/report the checkout or ask for discard approval. Never force removal without approval.
+   - If entry succeeded, call `EnterWorktree({path: "<start>"})` by itself to return to the exact starting checkout. On success, continue automatically with removal. If return fails, keep the review checkout and report it.
+   - Before running `git worktree remove <path>`, verify that `git rev-parse --show-toplevel` matches `<start>`. If it does not, keep the review checkout and report it. If Git refuses removal or review left edits, keep/report the checkout or ask for discard approval. Never force removal without approval.
 
 ## Report
 

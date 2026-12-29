@@ -122,11 +122,18 @@ class PluginPortTests(unittest.TestCase):
         for action in ("stay", "enter-worktree", "switch", "judge-current-branch-then-create", "create"):
             self.assertIn(f"**`{action}`**", prepare)
         self.assertIn('EnterWorktree({path: "<WORKTREE_PATH>"})', prepare)
-        self.assertIn("alone in its message", prepare)
-        self.assertIn("Wait for completed entry", prepare)
-        self.assertIn("no outstanding child work", prepare)
-        self.assertIn("stop for a transfer decision", prepare)
-        self.assertIn("do not silently copy or commit elsewhere", prepare)
+        enter = prepare[prepare.index("**`enter-worktree`**"):prepare.index("**`switch`**")]
+        self.assertRegex(enter, r"automatically.*Step 4")
+        commit = prepare[prepare.index("## Step 4"):prepare.index("## Step 5")]
+        self.assertRegex(commit, r"repository-relative path.*destination")
+        self.assertRegex(commit, r"(?i)stop.*transfer decision.*missing.*PLAN_DIR_DIRTY=yes.*source edits")
+        self.assertRegex(commit, r"(?i)do not.*copy or commit elsewhere")
+        self.assertIn('git add -- <plan dir> && git commit --only -m "plan: <SLUG>" -- <plan dir>', commit)
+        create = prepare[prepare.index("**`create`**"):prepare.index("## Step 4")]
+        self.assertIn("local `HEAD`", create)
+        self.assertIn("`git switch -c <BRANCH>`", create)
+        self.assertIn("git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD", create)
+        self.assertIn('EnterWorktree({path: "<WORKTREE_PATH>"})', create)
         self.assertNotIn("rerun the same command with elevated permissions", prepare)
         self.assertNotIn("the worktree's diff is clean either way", prepare)
 
@@ -137,28 +144,38 @@ class PluginPortTests(unittest.TestCase):
         self.assertIn("delegated checkout check", implementation)
         self.assertIn("needs the nested `subagent` tool", implementation)
         self.assertLess(implementation.index("../prepare-feature-branch/SKILL.md"), implementation.index("## Step 2"))
-        self.assertLess(implementation.index("TaskCreate"), implementation.index("subagent({"))
+        self.assertLess(implementation.index("Create one task per"), implementation.index("subagent({"))
         self.assertLess(implementation.index("subagent({"), implementation.index("../fix-all/SKILL.md"))
-        self.assertIn("including completed worktree entry", implementation)
-        self.assertIn("the `mzizzi.standard` agent: delegate at least one child per phase", implementation)
+        setup = implementation[implementation.index("## Step 1"):implementation.index("## Step 2")]
+        self.assertRegex(setup, r"Step 2 after branch preparation")
+        self.assertRegex(setup, r"absolute path.*plan document.*prepared checkout")
+        self.assertIn("for a phase that is large or independent", implementation)
         self.assertIn('cwd:"<selected absolute cwd>"', implementation)
         self.assertIn('options:{context:"fresh"}', implementation)
         self.assertIn("--plan <plan document path> --strictness=high --apply=all", implementation)
         self.assertIn("same checkout and uncommitted diff", implementation)
-        self.assertIn("Do not automatically exit", implementation)
+        self.assertIn("Leave the implementation checkout active", implementation)
         self.assertNotRegex(implementation, r"worktree\s*:\s*true")
 
         review = body("review-pr")
         self.assertIn("git worktree add --detach", review)
         self.assertIn("git worktree list --porcelain -z", review)
-        self.assertIn("bindingWasActive", review)
-        self.assertIn('EnterWorktree({path:"<start>"})', review)
-        self.assertIn('ExitWorktree({action:"keep"})', review)
-        self.assertIn("Wait for completed return", review)
-        self.assertIn("--apply=none --base origin/<baseRefName>", review)
-        self.assertIn("git worktree remove <path>", review)
+        entry = 'EnterWorktree({path: "<that path>"})'
+        review_args = "--apply=none --base origin/<baseRefName>"
+        exact_return = 'EnterWorktree({path: "<start>"})'
+        removal = "git worktree remove <path>"
+        self.assertLess(review.index(entry), review.index(review_args))
+        self.assertLess(review.index(review_args), review.index(exact_return))
+        self.assertLess(review.index(exact_return), review.index(removal))
+        self.assertRegex(review[review.index(entry):review.index(review_args)], r"automatically.*step 5")
+        self.assertRegex(review[review.index(exact_return):], r"Before .*git worktree remove.*git rev-parse --show-toplevel.*<start>")
+        self.assertNotIn("ExitWorktree(", review)
         self.assertNotIn("git worktree remove --force", review)
         self.assertIn("Never force removal without approval", review)
+
+        for workflow in (prepare, implementation, review):
+            for token in ("replacement session", "bindingWasActive", "choose Stay", "no outstanding child work"):
+                self.assertNotIn(token, workflow)
 
 
 if __name__ == "__main__":

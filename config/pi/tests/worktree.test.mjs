@@ -7,9 +7,11 @@ import worktree from "../extensions/worktree/index.js";
 import {
   checkDestination,
   inspectCheckout,
+  isDirty,
   parseWorktrees,
 } from "../extensions/worktree/git-worktree.js";
-import { batchRefusal, STATE_TYPE } from "../extensions/worktree/transition.js";
+import { batchRefusal } from "../extensions/worktree/tools.js";
+import { STATE_TYPE } from "../extensions/worktree/transition.js";
 import { fixture, git } from "./worktree-fixture.mjs";
 
 export async function harness(f, options = {}) {
@@ -20,8 +22,6 @@ export async function harness(f, options = {}) {
   const messages = [];
   const notices = [];
   let queued = false;
-  let failSave = false;
-  let approve = true;
   const ctx = {
     mode: "tui",
     hasUI: true,
@@ -31,10 +31,11 @@ export async function harness(f, options = {}) {
     sessionManager: {
       getSessionFile: () => join(f.dir, "session.jsonl"),
       getBranch: () => entries,
+      getLeafEntry: () => entries.at(-1),
       getEntries: () => entries,
     },
     ui: {
-      confirm: async () => approve,
+      confirm: async () => assert.fail("Unexpected confirmation"),
       notify: (message) => notices.push(message),
     },
   };
@@ -42,10 +43,6 @@ export async function harness(f, options = {}) {
     on: (name, handler) => handlers.set(name, handler),
     registerTool: (tool) => tools.set(tool.name, tool),
     registerCommand: (name, command) => commands.set(name, command),
-    appendEntry: (customType, data) => {
-      if (failSave) throw new Error("disk full");
-      entries.push({ type: "custom", customType, data: structuredClone(data) });
-    },
     sendUserMessage: (text, options) => messages.push({ text, options }),
   };
   worktree(pi);
@@ -64,12 +61,6 @@ export async function harness(f, options = {}) {
     call,
     queue: (value = true) => {
       queued = value;
-    },
-    failSave: () => {
-      failSave = true;
-    },
-    decline: () => {
-      approve = false;
     },
   };
 }
@@ -97,8 +88,8 @@ test("inspects registered dirty/detached worktrees and source subdirectories wit
     join(f.source, "subdir"),
     f.target,
   );
-  assert.equal(source.dirty, true);
-  assert.equal(target.dirty, true);
+  assert.equal(await isDirty(source.root), true);
+  assert.equal(await isDirty(target.root), true);
   assert.equal(target.branch, "feature");
   assert.equal((await inspectCheckout(f.review)).detached, true);
   assert.equal(git(f.source, "status", "--porcelain"), before);
@@ -168,20 +159,31 @@ test("rejects every sibling in both mixed orders, unknown/invalid siblings, and 
       ["a", "EnterWorktree"],
     ],
   ]) {
-    const manager = { getBranch: () => [assistant(calls)] };
+    const manager = {
+      getLeafEntry: () => ({
+        type: "message",
+        message: { role: "toolResult" },
+        parentId: "reply",
+      }),
+      getEntry: (id) => id === "reply" && assistant(calls),
+    };
     for (const [id, toolName] of calls)
       assert.match(
         batchRefusal({ toolCallId: id, toolName }, manager),
         /entire batch/,
       );
   }
-  const manager = { getBranch: () => [assistant([["a", "EnterWorktree"]])] };
+  const manager = { getLeafEntry: () => assistant([["a", "EnterWorktree"]]) };
   assert.equal(
     batchRefusal({ toolCallId: "a", toolName: "EnterWorktree" }, manager),
     null,
   );
-  assert.match(
+  assert.equal(
     batchRefusal({ toolCallId: "missing", toolName: "write" }, manager),
+    null,
+  );
+  assert.match(
+    batchRefusal({ toolCallId: "missing", toolName: "EnterWorktree" }, manager),
     /Cannot resolve/,
   );
   assert.match(
@@ -213,21 +215,20 @@ test("registers only model-only sequential transitions and refuses unsupported o
     assert.equal(tool.exposure, "model-only");
   }
   const entry = h.tools.get("EnterWorktree");
-  assert.match(entry.description, /Pass path only; omit name/);
-  assert.match(entry.parameters.properties.path.description, /omit name/);
-  assert.deepEqual(Object.keys(entry.parameters.properties), ["path"]);
-  assert.deepEqual(entry.parameters.required, ["path"]);
+  assert.deepEqual(Object.keys(entry.parameters.properties), ["path", "name"]);
   const exit = h.tools.get("ExitWorktree");
   assert.deepEqual(Object.keys(exit.parameters.properties), ["action"]);
-  assert.deepEqual(exit.parameters.properties.action.enum, ["keep"]);
-  for (const params of [{}, { name: "new" }, { name: "x", path: f.target }])
-    await assert.rejects(h.call("EnterWorktree", params), /supports only/);
-  for (const params of [
-    { action: "remove" },
-    { action: "keep", discard_changes: false },
-  ])
-    await assert.rejects(h.call("ExitWorktree", params), /supports only/);
-  await assert.rejects(h.call("ExitWorktree", { action: "keep" }), /No active/);
+  assert.deepEqual(exit.parameters.properties.action.enum, ["keep", "remove"]);
+  for (const params of [{}, { path: " " }, { name: "x", path: f.target }])
+    await assert.rejects(h.call("EnterWorktree", params), /either/);
+  await assert.rejects(
+    h.call("ExitWorktree", { action: "discard" }),
+    /keep or remove/,
+  );
+  await assert.rejects(
+    h.call("ExitWorktree", { action: "keep" }),
+    /No valid return/,
+  );
   h.ctx.mode = "rpc";
   await assert.rejects(
     h.call("EnterWorktree", { path: f.target }),
@@ -241,28 +242,49 @@ test("registers only model-only sequential transitions and refuses unsupported o
   );
 });
 
-test("scheduled entry preserves source, blocks tools/shell, and dispatches only after settlement", async (t) => {
+test("named entry refuses Git redirection before creating the checkout", async (t) => {
+  const f = fixture(t);
+  const h = await harness(f);
+  const env = process.env;
+  try {
+    process.env = {
+      ...env,
+      GIT_DIR: join(f.source, ".git"),
+      GIT_WORK_TREE: f.source,
+    };
+    await assert.rejects(
+      h.call("EnterWorktree", { name: "local" }),
+      /Unset Git overrides/,
+    );
+  } finally {
+    process.env = env;
+  }
+  assert.equal(git(f.source, "branch", "--list", "worktree-local"), "");
+  assert.doesNotMatch(git(f.source, "worktree", "list"), /worktrees\/local/);
+});
+
+test("entry preserves the source and dispatches only after settlement", async (t) => {
   const f = fixture(t);
   const h = await harness(f, { cwd: join(f.source, "subdir") });
   writeFileSync(join(f.target, "target-only"), "dirty");
   const scheduled = await h.call("EnterWorktree", { path: f.target });
-  assert.match(text(scheduled), /scheduled; cwd has not changed/);
+  assert.equal(text(scheduled), `Switching to ${f.target}`);
   assert.equal(scheduled.terminate, true);
   assert.equal(scheduled.details.dirty, true);
   assert.equal(h.ctx.cwd, join(f.source, "subdir"));
-  assert.equal(h.entries.at(-1).data.originalCwd, h.ctx.cwd);
-  assert.equal((await h.event("tool_call", { toolName: "write" })).block, true);
-  assert.equal((await h.event("user_bash")).result.exitCode, 1);
+  assert.equal(h.entries.length, 0);
   assert.equal(h.messages.length, 0);
   await h.event("agent_settled", { aborted: false });
   assert.match(h.messages[0].text, /^\/mzizzi-worktree-transition /);
   assert.equal(h.messages[0].options.expandPromptTemplates, true);
 });
 
-test("new/queued input, manual operations, abort, and declined confirmation leave cwd unchanged", async (t) => {
+test("new input, manual operations and abort leave cwd unchanged", async (t) => {
   const f = fixture(t);
   for (const [event, value] of [
     ["input", { source: "interactive" }],
+    ["user_bash", {}],
+    ["tool_call", { toolName: "read" }],
     ["message_end", { message: { role: "user" } }],
     ["message_end", { message: { role: "custom" } }],
     ["before_agent_start", { messageType: "custom" }],
@@ -274,8 +296,9 @@ test("new/queued input, manual operations, abort, and declined confirmation leav
   ]) {
     const h = await harness(f);
     await h.call("EnterWorktree", { path: f.target });
-    await h.event(event, value);
-    assert.equal(h.entries.at(-1).data.status, "idle");
+    assert.equal(await h.event(event, value), undefined);
+    await h.event("agent_settled");
+    assert.equal(h.entries.length, 0);
     assert.equal(h.ctx.cwd, f.source);
     assert.equal(h.messages.length, 0);
   }
@@ -285,13 +308,6 @@ test("new/queued input, manual operations, abort, and declined confirmation leav
     queued.call("EnterWorktree", { path: f.target }),
     /Queued/,
   );
-  const declined = await harness(f);
-  declined.decline();
-  await assert.rejects(
-    declined.call("EnterWorktree", { path: f.target }),
-    /declined/,
-  );
-  assert.equal(declined.entries.length, 0);
 });
 
 test("a request cannot acknowledge filtered steering, in-flight input or a later delivery", async (t) => {
@@ -325,75 +341,76 @@ test("a request cannot acknowledge filtered steering, in-flight input or a later
   }
 });
 
-test("input during confirmation refuses scheduling, while the initiating prompt does not", async (t) => {
+test("input during inspection cancels the switch, while the initiating prompt does not", async (t) => {
   const f = fixture(t);
   const h = await harness(f);
   h.ctx.isIdle = () => false;
   await h.event("before_agent_start", { messageType: "user" });
   await h.event("message_end", { message: { role: "user" } });
-  h.ctx.ui.confirm = async () => {
-    await h.event("input", {});
-    return true;
+  const switching = h.call("EnterWorktree", { path: f.target });
+  await h.event("input", {});
+  await assert.rejects(switching, /New input/);
+  assert.equal(h.entries.length, 0);
+});
+
+test("stale history never replays a switch or blocks normal work", async (t) => {
+  const f = fixture(t);
+  for (const data of [
+    {},
+    { status: "pending" },
+    { status: "prepared" },
+    { version: 1, status: "active", currentCwd: f.target },
+  ]) {
+    const h = await harness(f, {
+      entries: [{ type: "custom", customType: STATE_TYPE, data }],
+    });
+    await h.event("session_tree");
+    assert.equal(await h.event("tool_call", { toolName: "read" }), undefined);
+    assert.equal(await h.event("user_bash"), undefined);
+    await h.event("agent_settled");
+    assert.equal(h.messages.length, 0);
+    assert.match(
+      text(await h.call("EnterWorktree", { path: f.source })),
+      /Already/,
+    );
+    await assert.rejects(
+      h.call("ExitWorktree", { action: "keep" }),
+      /No valid return/,
+    );
+    await h.call("EnterWorktree", { path: f.target });
+  }
+});
+
+test("a remount preserves the return point but changed inodes invalidate it", async (t) => {
+  const f = fixture(t);
+  const origin = await inspectCheckout(f.source);
+  const current = await inspectCheckout(f.target);
+  for (const checkout of [origin, current])
+    checkout.identity = checkout.identity.replace(/\d+:/g, "999999:");
+  const data = {
+    version: 1,
+    status: "active",
+    destinationSession: join(f.dir, "session.jsonl"),
+    originalCwd: f.source,
+    currentCwd: f.target,
+    current,
+    origin,
   };
-  await assert.rejects(
-    h.call("EnterWorktree", { path: f.target }),
-    /New input/,
-  );
-  assert.equal(h.entries.length, 0);
-});
-
-test("restored pending state needs explicit cancellation and cannot auto-replay", async (t) => {
-  const f = fixture(t);
-  const h = await harness(f);
-  await h.call("EnterWorktree", { path: f.target });
-  const restored = await harness(f, { entries: structuredClone(h.entries) });
-  assert.equal(
-    (await restored.event("tool_call", { toolName: "read" })).block,
-    true,
-  );
-  await restored.event("agent_settled", {});
-  assert.equal(restored.messages.length, 0);
-  await restored.commands.get("worktree-cancel").handler("", restored.ctx);
-  assert.equal(restored.entries.at(-1).data.status, "idle");
-  await restored.call("EnterWorktree", { path: f.target });
-  restored.failSave();
-  assert.throws(() => restored.event("input", {}), /disk full/);
-  assert.equal(
-    (await restored.event("tool_call", { toolName: "write" })).block,
-    true,
-  );
-});
-
-test("tree mismatch and corrupt state fail closed; already-active entry is a no-op", async (t) => {
-  const f = fixture(t);
-  const h = await harness(f);
-  assert.match(
-    text(await h.call("EnterWorktree", { path: f.source })),
-    /Already/,
-  );
-  assert.equal(h.entries.length, 0);
-  const current = await inspectCheckout(f.source);
-  const mismatch = await harness(f, {
+  const h = await harness(f, {
     cwd: f.target,
-    entries: [
-      {
-        type: "custom",
-        customType: STATE_TYPE,
-        data: { version: 1, status: "active", currentCwd: f.source, current },
-      },
-    ],
+    entries: [{ type: "custom", customType: STATE_TYPE, data }],
   });
   assert.equal(
-    (await mismatch.event("tool_call", { toolName: "write" })).block,
-    true,
+    (await h.call("ExitWorktree", { action: "keep" })).details.destinationCwd,
+    f.source,
   );
-  const corrupt = await harness(f, {
-    entries: [{ type: "custom", customType: STATE_TYPE, data: {} }],
-  });
-  assert.equal(
-    (await corrupt.event("tool_call", { toolName: "write" })).block,
-    true,
+  await h.event("input");
+  current.identity += "1";
+  await assert.rejects(
+    h.call("ExitWorktree", { action: "keep" }),
+    /No valid return/,
   );
+  assert.equal(await h.event("user_bash"), undefined);
 });
 
 test("missing origin refuses exit rather than guessing another checkout", async (t) => {
@@ -410,6 +427,7 @@ test("missing origin refuses exit rather than guessing another checkout", async 
           version: 1,
           status: "active",
           originalCwd: f.target,
+          destinationSession: join(f.dir, "session.jsonl"),
           origin,
           currentCwd: f.review,
           current,
@@ -418,25 +436,24 @@ test("missing origin refuses exit rather than guessing another checkout", async 
     ],
   });
   git(f.source, "worktree", "remove", f.target);
-  await assert.rejects(h.call("ExitWorktree", { action: "keep" }), /ENOENT/);
+  await assert.rejects(
+    h.call("ExitWorktree", { action: "keep" }),
+    /No valid return/,
+  );
   assert.equal(h.entries.length, 1);
   assert.equal(h.ctx.cwd, f.review);
 });
 
-test("duplicate internal commands cannot start concurrent replacements", async (t) => {
+test("internal commands cannot replace a session before settlement", async (t) => {
   const f = fixture(t);
   const h = await harness(f);
   const scheduled = await h.call("EnterWorktree", { path: f.target });
   h.ctx.waitForIdle = () =>
     assert.fail("The handoff must return before replacement starts");
   const command = h.commands.get("mzizzi-worktree-transition");
-  await command.handler(`${scheduled.details.transitionId} commit`, h.ctx);
-  assert.match(h.notices.at(-1), /no live handoff/);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await command.handler(scheduled.details.transitionId, h.ctx);
-  await command.handler(scheduled.details.transitionId, h.ctx);
-  assert.match(h.notices.at(-1), /Stale or duplicate/);
-  await h.event("input", {});
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  t.mock.timers.tick(1);
   assert.equal(h.messages.length, 0);
   assert.equal(h.ctx.cwd, f.source);
 });
@@ -445,13 +462,16 @@ test("shutdown cancels a scheduled dispatch without starting replacement", async
   const f = fixture(t);
   const h = await harness(f);
   const scheduled = await h.call("EnterWorktree", { path: f.target });
+  await h.event("agent_settled");
+  h.messages.shift();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   await h.commands
     .get("mzizzi-worktree-transition")
     .handler(scheduled.details.transitionId, h.ctx);
   await h.event("session_shutdown", { reason: "reload" });
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  t.mock.timers.tick(1);
   assert.equal(h.messages.length, 0);
-  assert.equal(h.entries.at(-1).data.status, "idle");
+  assert.equal(h.entries.length, 0);
 });
 
 test("unchanged branch inspector retains every recommendation and dirty-edit classification", (t) => {

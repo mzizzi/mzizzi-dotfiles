@@ -307,14 +307,30 @@ hostTest(
 );
 
 hostTest(
-  "declined switch leaves source active with no success continuation; stale commands do not switch",
+  "a veto leaves the source usable without a success continuation; stale commands do not switch",
   async (t) => {
     const f = fixture(t);
     const h = await runtimeHarness(t, f);
+    await h.prompt([call("probe")]);
+    const dir = h.runtime.session.sessionManager.getSessionDir();
+    const previous = host.SessionManager.forkFrom(
+      h.runtime.session.sessionFile,
+      f.target,
+      dir,
+    );
     h.cancelSwitch();
     await h.prompt([call("EnterWorktree", { path: f.target })]);
+    assert.equal(
+      host.SessionManager.continueRecent(f.target, dir).getSessionFile(),
+      previous.getSessionFile(),
+    );
     assert.equal(h.runtime.cwd, f.source);
-    assert.equal(restoreState(h.runtime.session.sessionManager).status, "idle");
+    assert.equal(restoreState(h.runtime.session.sessionManager), null);
+    assert.ok(
+      h.runtime.session.messages.some(
+        (m) => m.customType === "mzizzi-worktree-failed",
+      ),
+    );
     assert.equal(
       h.runtime.session.messages.some(
         (message) => message.customType === "mzizzi-worktree-completed",
@@ -323,18 +339,18 @@ hostTest(
     );
     await h.runtime.session.prompt("/mzizzi-worktree-transition stale");
     assert.equal(h.runtime.cwd, f.source);
-    assert.match(h.notices.at(-1), /Stale/);
+    await h.prompt([call("probe")]);
+    assert.equal(h.seen.at(-1).cwd, f.source);
     assert.deepEqual(h.errors, []);
   },
 );
 
 hostTest(
-  "the turn that receives steering can request a confirmed worktree switch in the same run",
+  "the turn that receives steering can switch without a dialog",
   async (t) => {
     const f = fixture(t);
     const steering = "Use the feature checkout.";
     const requests = [];
-    let confirmations = 0;
     const h = await runtimeHarness(t, f, {
       onRequest: ({ messages }) => requests.push(messages),
       extension: (pi) => {
@@ -346,10 +362,6 @@ hostTest(
         });
       },
     });
-    h.onConfirm(() => {
-      confirmations++;
-      return true;
-    });
     h.responses.push([call("probe")]);
     await h.prompt([call("EnterWorktree", { path: f.target })]);
     assert.ok(
@@ -358,7 +370,7 @@ hostTest(
           message.role === "user" && message.content[0].text === steering,
       ),
     );
-    assert.equal(confirmations, 1);
+    assert.deepEqual(h.prompts, []);
     assert.equal(h.runtime.cwd, f.target);
     assert.equal(
       restoreState(h.runtime.session.sessionManager).status,
@@ -401,47 +413,79 @@ hostTest(
 );
 
 hostTest(
-  "queued input during confirmation cancels intent without moving that input to another checkout",
+  "named entry, reuse, return by path, and clean removal need no dialog",
   async (t) => {
     const f = fixture(t);
     const h = await runtimeHarness(t, f);
-    h.onConfirm(async () => {
-      await h.runtime.session.prompt("new source input", {
-        streamingBehavior: "followUp",
-      });
-      return true;
-    });
-    await h.prompt([call("EnterWorktree", { path: f.target })]);
+    const named = join(f.source, ".claude/worktrees/feature");
+    await h.prompt([call("EnterWorktree", { name: "feature" })]);
+    assert.equal(h.runtime.cwd, named);
+    await h.prompt([call("EnterWorktree", { path: f.source })]);
     assert.equal(h.runtime.cwd, f.source);
-    assert.equal(restoreState(h.runtime.session.sessionManager), null);
-    assert.ok(
-      h.runtime.session.messages.some(
-        (message) =>
-          message.role === "user" &&
-          JSON.stringify(message.content).includes("new source input"),
-      ),
+    assert.equal(
+      restoreState(h.runtime.session.sessionManager).originalCwd,
+      null,
     );
+    await h.prompt([call("EnterWorktree", { name: "feature" })]);
+    await h.prompt([call("ExitWorktree", { action: "remove" })]);
+    assert.equal(h.runtime.cwd, f.source);
+    assert.equal(existsSync(named), false);
+    assert.deepEqual(h.prompts, []);
     assert.deepEqual(h.errors, []);
   },
 );
 
 hostTest(
-  "replacement construction failure supplies exact recovery paths and never claims success",
+  "a fork runs tools in its own checkout, while the original can still exit",
   async (t) => {
     const f = fixture(t);
     const h = await runtimeHarness(t, f);
+    await h.prompt([call("EnterWorktree", { path: f.target })]);
+    const original = h.runtime.session.sessionFile;
+    const fork = host.SessionManager.forkFrom(
+      original,
+      f.source,
+      join(f.dir, "sessions"),
+    );
+    await h.runtime.switchSession(fork.getSessionFile());
+    await h.prompt([call("probe")]);
+    assert.equal(h.seen.at(-1).cwd, f.source);
+    await h.prompt([call("ExitWorktree", { action: "keep" })]);
+    assert.equal(h.runtime.cwd, f.source);
+    assert.ok(
+      h.runtime.session.messages.some(
+        (m) => m.toolName === "ExitWorktree" && m.isError,
+      ),
+    );
+    await h.runtime.switchSession(original);
+    await h.prompt([call("ExitWorktree", { action: "keep" })]);
+    assert.equal(h.runtime.cwd, f.source);
+    assert.deepEqual(h.errors, []);
+  },
+);
+
+hostTest(
+  "host construction failure leaves a resumable source and never claims success",
+  async (t) => {
+    const f = fixture(t);
+    const h = await runtimeHarness(t, f);
+    const source = h.runtime.session.sessionFile;
     h.failReplacement();
     await h.prompt([call("EnterWorktree", { path: f.target })]);
     assert.ok(
       h.errors.some((error) =>
-        /No automatic rollback.*pi --session/.test(error.error),
+        /fixture replacement construction failure/.test(error.error),
       ),
     );
-    assert.equal(
-      h.runtime.session.messages.some(
-        (message) => message.customType === "mzizzi-worktree-completed",
+    const resumed = await runtimeHarness(t, f, {
+      manager: host.SessionManager.open(source),
+    });
+    await resumed.prompt([call("probe")]);
+    assert.equal(resumed.seen.at(-1).cwd, f.source);
+    assert.ok(
+      !resumed.runtime.session.messages.some(
+        (m) => m.customType === "mzizzi-worktree-completed",
       ),
-      false,
     );
   },
 );
@@ -535,10 +579,7 @@ for (const inputSource of ["interactive", "extension"]) {
       const sourceFile = h.runtime.session.sessionFile;
       await h.prompt([call("EnterWorktree", { path: f.target })]);
       assert.equal(h.runtime.cwd, f.source);
-      assert.equal(
-        restoreState(h.runtime.session.sessionManager).status,
-        "idle",
-      );
+      assert.equal(restoreState(h.runtime.session.sessionManager), null);
       assert.ok(
         host.SessionManager.open(sourceFile)
           .getBranch()
@@ -581,7 +622,7 @@ hostTest(
     });
     await h.prompt([call("EnterWorktree", { path: f.target })]);
     assert.equal(h.runtime.cwd, f.source);
-    assert.equal(restoreState(h.runtime.session.sessionManager).status, "idle");
+    assert.equal(restoreState(h.runtime.session.sessionManager), null);
     assert.ok(
       h.runtime.session.messages.some(
         (message) =>
@@ -632,19 +673,11 @@ hostTest(
             ),
         ),
     );
-    assert.ok(
-      h.errors.some((error) =>
-        /resume the source|No automatic rollback/.test(error.error),
-      ),
-    );
-    // Late cancellation can occur after the host commits to teardown. The destination
-    // remains fenced in prepared/recovery state, rather than silently continuing.
-    assert.equal(
-      restoreState(h.runtime.session.sessionManager).status,
-      "prepared",
-    );
+    assert.deepEqual(h.errors, []);
+    assert.equal(h.runtime.cwd, f.source);
+    assert.equal(h.runtime.session.sessionFile, source.getSessionFile());
     await h.prompt([call("probe")]);
-    assert.equal(h.seen.length, 0);
+    assert.equal(h.seen.at(-1).cwd, f.source);
   },
 );
 

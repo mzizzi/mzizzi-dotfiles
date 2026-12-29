@@ -127,7 +127,7 @@ Pi now renders `prepare-feature-branch`, `implement-plan`, and `review-pr` as an
 
 To delegate `implement-plan`, prepare the plan's feature checkout first. Start `mzizzi.standard` with that checkout as `cwd` and its tracked plan as the input. The child delegates phases and reviews there without switching the parent session. The checkout must start clean and have one writer. Normal depth and spawn limits still apply.
 
-Branch selection and the shared uncommitted diff stay unchanged. Worktree entry replaces the Pi session ID/file and pauses until completion. Finish all child work before switching. Worktrees stay after shutdown; PR cleanup refuses forced removal without approval. Dirty source plans absent from the destination need a transfer decision. Local runtime checks cover real terminal entry/return, one late-input race, child/supervisor coordination, and cwd-bound MCP reconnection. Full model-driven workflow checks remain pilot gates.
+Worktree entry carries the conversation into a new Pi session and continues the skill there. Running children can follow the parent through native pi-subagents transfer. Resolve pending results and supervisor questions before switching. If the destination lacks source-plan edits, decide how to transfer them before implementation. PR review returns to its starting checkout. Shutdown keeps all worktrees.
 
 The [quality review skill](../ai/mzizzi/skills/fix-quality/SKILL.md.j2) disables acceptance attestation per review call so it cannot replace the requested report. The shared `standard` agent also writes implementations, so this policy belongs to each review call rather than the agent's global settings. The skill owns the invocation and report contract.
 
