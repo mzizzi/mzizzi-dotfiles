@@ -114,29 +114,48 @@ class PluginPortTests(unittest.TestCase):
         self.assertNotIn("cross-model", body("fix-correctness"))
         self.assertNotIn("codex-adversarial-review", plan)
 
-    def test_pi_worktree_workflows_preserve_order_scope_and_cleanup(self):
+    def test_worktree_policy_is_shared_across_harnesses(self):
+        def bodies(name):
+            return [
+                skill_document(self.package(target) / "skills" / name / "SKILL.md")[1]
+                for target in (Target.CLAUDE, Target.PI)
+            ]
+
+        claude, pi = bodies("prepare-feature-branch")
+        prepare = pi[pi.index("## Step 3"):]
+        self.assertEqual(prepare, claude[claude.index("## Step 3"):])
+        self.assertRegex(prepare, r"`EnterWorktree`.*`path`.*<WORKTREE_PATH>")
+        self.assertIn("git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD", prepare)
+        self.assertRegex(prepare, r"uncommitted source edits.*missing.*transfer")
+        self.assertIn('git add -- <plan dir> && git commit --only -m "plan: <SLUG>" -- <plan dir>', prepare)
+
+        for implementation in bodies("implement-plan"):
+            self.assertRegex(implementation, r"prepared checkout.*absolute path.*plan document")
+            self.assertIn("--plan <plan document path> --strictness=high --apply=all", implementation)
+
+        claude, pi = bodies("review-pr")
+        self.assertIn('ExitWorktree(action: "keep")', claude)
+        self.assertNotIn("ExitWorktree", pi)
+        for review in (claude, pi):
+            steps = (
+                "git worktree add --detach",
+                "`EnterWorktree`",
+                "--apply=none --base origin/<baseRefName>",
+                "`EnterWorktree` alone with `path` set to `<start>`",
+                "git rev-parse --show-toplevel",
+                "git worktree remove <path>",
+            )
+            position = 0
+            for step in steps:
+                position = review.index(step, position) + len(step)
+            self.assertNotIn("git worktree remove --force", review)
+
+    def test_pi_delegation_uses_the_prepared_checkout(self):
         def body(name):
             return skill_document(self.package(Target.PI) / "skills" / name / "SKILL.md")[1]
 
         prepare = body("prepare-feature-branch")
-        for action in ("stay", "enter-worktree", "switch", "judge-current-branch-then-create", "create"):
-            self.assertIn(f"**`{action}`**", prepare)
-        self.assertIn('EnterWorktree({path: "<WORKTREE_PATH>"})', prepare)
-        enter = prepare[prepare.index("**`enter-worktree`**"):prepare.index("**`switch`**")]
-        self.assertRegex(enter, r"automatically.*Step 4")
-        commit = prepare[prepare.index("## Step 4"):prepare.index("## Step 5")]
-        self.assertRegex(commit, r"repository-relative path.*destination")
-        self.assertRegex(commit, r"(?i)stop.*transfer decision.*missing.*PLAN_DIR_DIRTY=yes.*source edits")
-        self.assertRegex(commit, r"(?i)do not.*copy or commit elsewhere")
-        self.assertIn('git add -- <plan dir> && git commit --only -m "plan: <SLUG>" -- <plan dir>', commit)
-        create = prepare[prepare.index("**`create`**"):prepare.index("## Step 4")]
-        self.assertIn("local `HEAD`", create)
-        self.assertIn("`git switch -c <BRANCH>`", create)
-        self.assertIn("git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD", create)
-        self.assertIn('EnterWorktree({path: "<WORKTREE_PATH>"})', create)
         self.assertNotIn("rerun the same command with elevated permissions", prepare)
-        self.assertNotIn("the worktree's diff is clean either way", prepare)
-
         self.assertIn("Require `ACTION=stay`", prepare)
         self.assertIn("`PLAN_DIR_DIRTY=no` and `OTHER_DIRTY=no`", prepare)
         self.assertIn("stop before mutation", prepare)
@@ -146,36 +165,10 @@ class PluginPortTests(unittest.TestCase):
         self.assertLess(implementation.index("../prepare-feature-branch/SKILL.md"), implementation.index("## Step 2"))
         self.assertLess(implementation.index("Create one task per"), implementation.index("subagent({"))
         self.assertLess(implementation.index("subagent({"), implementation.index("../fix-all/SKILL.md"))
-        setup = implementation[implementation.index("## Step 1"):implementation.index("## Step 2")]
-        self.assertRegex(setup, r"Step 2 after branch preparation")
-        self.assertRegex(setup, r"absolute path.*plan document.*prepared checkout")
         self.assertIn("for a phase that is large or independent", implementation)
         self.assertIn('cwd:"<selected absolute cwd>"', implementation)
         self.assertIn('options:{context:"fresh"}', implementation)
-        self.assertIn("--plan <plan document path> --strictness=high --apply=all", implementation)
-        self.assertIn("same checkout and uncommitted diff", implementation)
-        self.assertIn("Leave the implementation checkout active", implementation)
         self.assertNotRegex(implementation, r"worktree\s*:\s*true")
-
-        review = body("review-pr")
-        self.assertIn("git worktree add --detach", review)
-        self.assertIn("git worktree list --porcelain -z", review)
-        entry = 'EnterWorktree({path: "<that path>"})'
-        review_args = "--apply=none --base origin/<baseRefName>"
-        exact_return = 'EnterWorktree({path: "<start>"})'
-        removal = "git worktree remove <path>"
-        self.assertLess(review.index(entry), review.index(review_args))
-        self.assertLess(review.index(review_args), review.index(exact_return))
-        self.assertLess(review.index(exact_return), review.index(removal))
-        self.assertRegex(review[review.index(entry):review.index(review_args)], r"automatically.*step 5")
-        self.assertRegex(review[review.index(exact_return):], r"Before .*git worktree remove.*git rev-parse --show-toplevel.*<start>")
-        self.assertNotIn("ExitWorktree(", review)
-        self.assertNotIn("git worktree remove --force", review)
-        self.assertIn("Never force removal without approval", review)
-
-        for workflow in (prepare, implementation, review):
-            for token in ("replacement session", "bindingWasActive", "choose Stay", "no outstanding child work"):
-                self.assertNotIn(token, workflow)
 
 
 if __name__ == "__main__":

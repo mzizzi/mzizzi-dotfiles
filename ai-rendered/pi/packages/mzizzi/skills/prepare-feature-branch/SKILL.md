@@ -4,7 +4,7 @@ description: Put a plan's implementation work onto a <username>/<slug> feature b
 disable-model-invocation: false
 ---
 
-Keep `<skill-dir>` and the plan path absolute. Only an interactive parent can use the worktree extension to enter another checkout. A delegated coordinator stays in its assigned checkout.
+Only an interactive parent can call `EnterWorktree`.
 
 # Prepare Feature Branch
 
@@ -20,8 +20,6 @@ This is the single source of truth for the branch-naming convention. That matter
 
 - `<username>` — local-part of `git config user.email` (`mhzizzi@gmail.com` → `mhzizzi`). For GitHub noreply addresses of the form `<numeric-id>+<username>@users.noreply.github.com`, use only `<username>` (`354423602+super-crispy@users.noreply.github.com` → `super-crispy`). Legacy `<username>@users.noreply.github.com` addresses already use the username. Keep the local-part unchanged for other addresses, including plus-addresses.
 - `<slug>` — plan directory basename with the leading `yyyymmdd-` stamp stripped (`20260713-oauth-token-refresh` → `oauth-token-refresh`)
-
-The same string names the worktree, when the branch already lives in one.
 
 ## Step 1: Inspect
 
@@ -51,7 +49,7 @@ As the child, run Step 1 from the assigned checkout. Require `ACTION=stay`, the 
 
 ## Step 2: Settle any pending edits
 
-Skip this entirely when `OTHER_DIRTY=no`, which is the common case — and also when `ACTION=enter-worktree`, since the edits stay behind in this working tree. The destination can already be dirty; report its actual state rather than claiming it is clean.
+Skip this step when `OTHER_DIRTY=no` or `ACTION=enter-worktree`. Edits stay in the source checkout when you enter another worktree.
 
 Otherwise the user has work in progress outside the plan directory, and it has to go somewhere before implementation starts — pending edits left in place get attributed to the implementation by whatever reviews the working-tree diff afterward. Which destination is right depends on whether that work belongs with this plan, and only the user knows. Use a human-question tool, or ask a numbered question and wait. Include the reported paths:
 
@@ -68,7 +66,7 @@ Never stash without being asked to. A stash is silent and easy to forget, so it'
 
 **`stay`** — already on the branch. Nothing to do.
 
-**`enter-worktree`** — the branch lives in a worktree elsewhere: Call `EnterWorktree({path: "<WORKTREE_PATH>"})` by itself with only the path. On success, continue automatically at Step 4 in that checkout. On failure, stop.
+**`enter-worktree`** — call `EnterWorktree` alone with `path` set to `<WORKTREE_PATH>`. Stop if entry fails.
 
 **`switch`** — the branch exists in this working tree: `git switch <BRANCH>`.
 
@@ -84,27 +82,24 @@ If the current branch's purpose is ambiguous, ask the user before switching.
 - Greater than zero → say so and ask whether to update the trunk first (`git pull --ff-only`) before branching. Only the user knows whether those commits matter to this plan, and starting from a stale base is tedious to unpick later.
 - Zero, or `REMOTE` is empty → nothing to weigh.
 
-Start from local `HEAD` so the branch includes unpushed commits. Choose one:
+Start from local `HEAD` so the branch includes unpushed commits. Run `git switch -c <BRANCH>` unless the user requested a separate worktree.
 
-- **Default:** `git switch -c <BRANCH>`.
-- **Separate worktree requested:** Resolve any pending edits that need to follow first. Run `git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD` with a fresh path under the primary checkout's `.claude/worktrees/` directory. Call `EnterWorktree({path: "<WORKTREE_PATH>"})` by itself. On success, continue automatically at Step 4. On failure, stop.
+For a separate worktree, resolve any edits that need to follow first. Choose a fresh `<WORKTREE_PATH>` under the primary checkout's `.claude/worktrees/`. Run `git worktree add -b <BRANCH> -- <WORKTREE_PATH> HEAD`, then follow **`enter-worktree`** above. Stop if creation fails.
 
 ## Step 4: Commit the plan document
 
-After worktree entry, resolve the plan directory at the same repository-relative path in the destination. Stop for a transfer decision if the plan is missing, or if Step 1 reported `PLAN_DIR_DIRTY=yes` and the destination lacks those source edits. Do not silently copy or commit elsewhere. Check the destination for plan edits before you commit.
+After worktree entry, check the same repository-relative plan path in the destination. If the plan or any uncommitted source edits to it are missing, ask how to transfer them before proceeding. Report any unrelated edits in the destination.
 
-If the plan directory has uncommitted changes in the active checkout, commit the plan directory now that you're on the feature branch:
+If the active checkout has plan changes, commit only the plan directory:
 
 ```bash
 git add -- <plan dir> && git commit --only -m "plan: <SLUG>" -- <plan dir>
 ```
 
-On the branch rather than the trunk, so the plan travels with the implementation it describes and the trunk is left untouched. A markdown formatting hook may rewrite the files and fail the commit; re-run the `git add` and `git commit` once and it lands.
-
-Name the plan directory explicitly rather than staging everything: if the user chose to leave their pending edits in place at Step 2, `git add -A` would sweep them into the plan commit.
+If a formatting hook rewrites the plan and fails the commit, repeat both commands once.
 
 ## Step 5: Announce
 
 Report the branch and, when in a worktree, its path — and whether it was reused or created, plus the plan commit if you made one and what became of any pending edits. Callers put this in their summary so the work is easy to find for review, and the distinction tells the user whether they're adding to existing work or starting fresh.
 
-After worktree entry, give the absolute plan directory in the active checkout and leave that checkout active.
+Give the absolute plan directory in the active checkout. Keep that checkout for review.

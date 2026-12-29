@@ -21,9 +21,7 @@ Confirm the scope back to the user in one line before moving on, so a misread is
 Skill(skill: "prepare-feature-branch", args: "<plan directory>")
 ```
 
-The branch keeps the diff mapped to the plan and off the trunk, and Step 4 reads the working-tree diff, so the baseline must be clean. The skill derives the name, reuses existing feature work for this plan or creates it, commits the plan document onto the branch, and announces the result. An untracked plan directory is expected there and needs no intervention; unrelated pending edits get put to the user as a choice, so relay whatever they decided rather than re-litigating it here.
-
-Keep referencing the plan by its Step 0 absolute path. Entering a worktree changes the cwd; that path still resolves.
+Use the prepared checkout and the absolute path to its plan document for every phase, review and follow-up. Respect the user's decisions about pending edits. Step 4 reviews the uncommitted diff in that checkout.
 
 ## Step 2: Seed the task list
 
@@ -51,7 +49,7 @@ Leave the changes uncommitted on the Step 1 branch. All three passes ahead read 
 Skill(skill: "fix-all", args: "--plan <plan document path> --strictness=high --apply=all")
 ```
 
-`<plan document path>` is the file from Step 0. No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
+No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
 
 That skill runs the correctness, quality, and comment passes in order over the working-tree diff, steers the first two toward plan fidelity, applies every valid fix, writes anything still deferred into the plan's `## Follow-ups`, and verifies afterwards. Read its per-pass report and carry each outcome into Step 5 separately.
 
@@ -61,7 +59,7 @@ If it reports a review was unavailable, a verification failure, or an applied cl
 
 The user can read the diff and the plan themselves, so cover what they need to decide or know:
 
-- The **feature branch**, and the **worktree path** when applicable (both announced in Step 1), so the summary is self-contained. A worktree persists after the session — the harness offers to keep or remove it on exit; keep it for review/PR.
+- The **feature branch**, and the **worktree path** when applicable (both announced in Step 1), so the summary is self-contained. Leave the implementation checkout active for review or PR work.
 - What was implemented, from which plan and scope.
 - Deviations from the plan, and why.
 - Each pass's outcome, reported separately since they answer different questions: findings raised, fixed inline, and deferred for the correctness and quality passes; what it cut for the comment pass. If any was unavailable, say so and why.

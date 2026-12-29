@@ -4,7 +4,7 @@ description: Turn a plan.md (or a subset of it) into working code, then run the 
 disable-model-invocation: false
 ---
 
-Resolve `<skill-dir>` to this skill's absolute directory. This workflow needs task tools and `pi-subagents`. An interactive parent also needs the worktree extension. A delegated coordinator needs the nested `subagent` tool and must start in the prepared feature checkout; do not switch the parent session. Stop before edits if a required capability is missing.
+Resolve `<skill-dir>` to this skill's absolute directory. This workflow needs task tools and `pi-subagents`. A delegated coordinator needs the nested `subagent` tool. Stop before edits if a required capability is missing.
 
 ## Step 0: Resolve the target and scope
 
@@ -16,11 +16,9 @@ Confirm the scope back to the user in one line before moving on, so a misread is
 
 ## Step 1: Prepare the feature branch
 
-Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-feature-branch/SKILL.md` with arguments `<plan directory>`. In an interactive parent, continue to Step 2 after branch preparation is complete. In a subagent, use the delegated checkout check instead and send blocking decisions to the supervisor.
+Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-feature-branch/SKILL.md` with arguments `<plan directory>`. In a subagent, use the delegated checkout check and send blocking decisions to the supervisor.
 
-Prepare the branch before implementation; Step 4 reviews that checkout's working diff. The skill derives the name, reuses existing feature work for this plan or creates it, commits the plan document onto the branch, and announces the result. Keep any decisions made about pending edits in that step.
-
-Use the absolute path to the plan document in the prepared checkout for every phase, review and follow-up.
+Use the prepared checkout and the absolute path to its plan document for every phase, review and follow-up. Respect the user's decisions about pending edits. Step 4 reviews the uncommitted diff in that checkout.
 
 ## Step 2: Seed the task list
 
@@ -35,7 +33,7 @@ For each task this run creates, including tasks in `fix-all`, use `TaskUpdate` t
 Take the Step 2 items in chain order — plans order files so that later ones can import earlier ones.
 
 - Use the `mzizzi.standard` agent for a phase that is large or independent. Implement small phases directly. Enable `subagent` if needed: `subagent({agent:"mzizzi.standard", task:"<phase, absolute plan path, scope, checks>", cwd:"<selected absolute cwd>", async:true, options:{context:"fresh"}})`.
-- Wait for native completion before dependent work. Keep all phases in this checkout; do not allocate child worktrees.
+- Wait for native completion before dependent work.
 - Ask children to hand off before context exhaustion. On child failure, report the blocker rather than silently replacing delegation with parent work.
 - Treat the plan's design and code sketches as intent, not rigid. If a better approach is obvious or the plan was incorrect then do the right thing and note the deviation for Step 5.
 - Match the surrounding codebase's conventions, not the plan's illustrative style.
@@ -45,9 +43,9 @@ Leave the changes uncommitted on the Step 1 branch. All three passes ahead read 
 
 ## Step 4: Review passes
 
-Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--plan <plan document path> --strictness=high --apply=all`. Use the same checkout and uncommitted diff. Return here afterward.
+Read and follow the `fix-all` skill at `<skill-dir>/../fix-all/SKILL.md` with arguments `--plan <plan document path> --strictness=high --apply=all`. Return here afterward.
 
-`<plan document path>` is the plan document in the prepared checkout. No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
+No `--base`: the implementation is still uncommitted. `--strictness=high` covers the long block comments and module headers fresh implementation work tends to produce. `--apply=all` fixes the large findings now rather than deferring them: the code is fresh and uncommitted, so an invasive edit is cheapest here.
 
 That skill runs the correctness, quality, and comment passes in order over the working-tree diff, steers the first two toward plan fidelity, applies every valid fix, writes anything still deferred into the plan's `## Follow-ups`, and verifies afterwards. Read its per-pass report and carry each outcome into Step 5 separately.
 
