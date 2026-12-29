@@ -18,7 +18,7 @@ Confirm the scope back to the user in one line before moving on, so a misread is
 
 Read and follow the `prepare-feature-branch` skill at `<skill-dir>/../prepare-feature-branch/SKILL.md` with arguments `<plan directory>`. In a subagent, use the delegated checkout check and send blocking decisions to the supervisor.
 
-Use the prepared checkout and the absolute path to its plan document for every phase, review and follow-up. Respect the user's decisions about pending edits. Step 4 reviews the uncommitted diff in that checkout.
+Use the prepared checkout and the absolute path to its plan document for every phase, review and follow-up.
 
 ## Step 2: Seed the task list
 
