@@ -1,7 +1,9 @@
 import { basename, dirname, isAbsolute } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 const quotaKey = "codex-usage";
+const mcpKey = "mcp";
 const separator = " · ";
 const separatorWidth = visibleWidth(separator);
 const ellipsis = "…";
@@ -43,27 +45,21 @@ function formatContext(model, usage) {
   return `${id}${separator}ctx ${formatTokens(usage?.tokens)}/${limitText}`;
 }
 
-function renderPrimaryRow(name, footerData, quota, width) {
-  let locationWidth = width;
-  if (quota) {
-    const quotaWidth = visibleWidth(quota);
-    if (quotaWidth > width) return truncateToWidth(quota, width, "");
+function renderRow(text, suffix, width) {
+  if (!suffix) return truncateToWidth(text, width, ellipsis);
 
-    locationWidth -= quotaWidth + separatorWidth;
-    if (locationWidth <= 0) return quota;
-  }
+  const textWidth = width - visibleWidth(suffix) - separatorWidth;
+  if (textWidth <= 0) return truncateToWidth(suffix, width, "");
+  return truncateToWidth(text, textWidth, ellipsis) + separator + suffix;
+}
 
-  const branch = footerData.getGitBranch();
-  const location = branch ? `${name} (${sanitizeText(branch)})` : name;
-  const clippedLocation = truncateToWidth(location, locationWidth, ellipsis);
-  return quota ? clippedLocation + separator + quota : clippedLocation;
+function mcpTasks(status) {
+  return status && stripVTControlCharacters(status).match(/\b[1-9]\d* MCP tasks?$/)?.[0];
 }
 
 function formatOtherStatuses(statuses) {
-  if (statuses.size === 0 || (statuses.size === 1 && statuses.has(quotaKey))) return "";
-
   return [...statuses]
-    .filter(([key]) => key !== quotaKey)
+    .filter(([key]) => key !== quotaKey && key !== mcpKey)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([, text]) => text.replace(/[ \r\n\t]+/g, " ").trim())
     .filter(Boolean)
@@ -90,9 +86,11 @@ export default function (pi) {
           }
 
           const statuses = footerData.getExtensionStatuses();
+          const branch = footerData.getGitBranch();
+          const location = branch ? `${name} (${sanitizeText(branch)})` : name;
           const rows = [
-            renderPrimaryRow(name, footerData, statuses.get(quotaKey), width),
-            truncateToWidth(contextRow.text, width, ellipsis),
+            renderRow(location, statuses.get(quotaKey), width),
+            renderRow(contextRow.text, mcpTasks(statuses.get(mcpKey)), width),
           ];
           const other = formatOtherStatuses(statuses);
           if (other) rows.push(truncateToWidth(other, width, ellipsis));
