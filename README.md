@@ -1,6 +1,6 @@
 # mzizzi-dotfiles
 
-Personal Claude Code plugin marketplace and dotfiles. See [Pi package setup](config/pi/README.md#mzizzi-pi-package) for the rendered skills, agents, and Claude rules loader.
+Personal Claude Code plugin marketplace and dotfiles. See [Pi package setup](pi/README.md#mzizzi-pi-package) for the rendered skills, agents, and Claude rules loader.
 
 ## Plugins
 

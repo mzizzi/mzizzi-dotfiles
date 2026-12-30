@@ -53,7 +53,7 @@ function run(t, turns, options = {}) {
   const extensions = join(agentDir, "extensions");
   mkdirSync(extensions, { recursive: true });
   const installed = join(extensions, "structured-output.js");
-  symlinkSync(resolve("config/pi/extensions/structured-output.js"), installed);
+  symlinkSync(resolve("pi/extensions/structured-output.js"), installed);
   const schemaPath = options.schemaPath ?? "schema.json";
   const outputPath = options.outputPath ?? "out.json";
   const output = resolve(cwd, outputPath);
@@ -94,7 +94,7 @@ function run(t, turns, options = {}) {
       "--no-context-files",
       ...flags,
       "--extension",
-      resolve("config/pi/tests/fixtures/structured-output-provider.js"),
+      resolve("pi/tests/fixtures/structured-output-provider.js"),
       "--model",
       "output-fixture/local",
       "Submit the result.",

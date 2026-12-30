@@ -14,11 +14,11 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   expectedMzizziAgents,
   expectedMzizziSkills,
-} from "../../config/pi/tests/support/mzizzi-inventory.mjs";
+} from "../../pi/tests/support/mzizzi-inventory.mjs";
 import {
   createSubagentsImporter,
   resolveSubagentsRoot,
-} from "../../config/pi/tests/support/pi-subagents-import.mjs";
+} from "../../pi/tests/support/pi-subagents-import.mjs";
 import { resolvePiSdk } from "./pi-loader-support.mjs";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));

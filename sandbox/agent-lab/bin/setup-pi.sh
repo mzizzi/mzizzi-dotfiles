@@ -46,7 +46,7 @@ if (registered.length !== 1) throw new Error(`Pi did not register ${repoRoot} on
 JS
 
 mkdir -p "$extensions_dir"
-for extension in "$repo_root/config/pi/extensions/"*; do
+for extension in "$repo_root/pi/extensions/"*; do
     if [[ -d "$extension" || "$extension" == *.js || "$extension" == *.ts ]]; then
         ln -sfnT "$extension" "$extensions_dir/${extension##*/}"
     fi
