@@ -36,7 +36,7 @@ The clone starts from the committed ref; uncommitted files are readable at `/run
 
 **IntelliJ:** run `sbx setup ssh` once on the host, which also needs `python` on `PATH`. Then use `bin\idea.ps1`, or restart IntelliJ and open the recent project from its Remote Development welcome screen. The IntelliJ client needs no inbound firewall access; if Windows asks, block it.
 
-**Pi:** setup runs on every start. After adding an extension, run `bash sandbox/agent-lab/bin/setup-pi.sh`, then `/reload`. See [Pi extensions](../config/pi/README.md).
+**Pi:** setup runs on every start. After adding an extension, run `bash sandbox/agent-lab/bin/setup-pi.sh`, then `/reload`. See [Pi extensions](../pi/README.md).
 
 **macOS:** not supported yet. `sbxenv.yaml` has Windows paths and a PowerShell hook.
 

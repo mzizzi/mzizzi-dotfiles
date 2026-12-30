@@ -23,7 +23,7 @@ import { piPackageRoot } from "./pi-host.mjs";
 
 const candidate = process.env.PI_CLAUDE_RULES_CANDIDATE;
 const checkout = process.env.PI_CLAUDE_RULES_CHECKOUT;
-const repo = realpathSync(fileURLToPath(new URL("../../../", import.meta.url)));
+const repo = realpathSync(fileURLToPath(new URL("../../", import.meta.url)));
 const githubPath = "github.com/mzizzi/mzizzi-dotfiles";
 const provider = fileURLToPath(
   new URL("./fixtures/claude-rules-provider.mjs", import.meta.url),

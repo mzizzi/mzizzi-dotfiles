@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import attentionControl from "../../../config/pi/extensions/attention-control/index.js";
+import attentionControl from "../../../pi/extensions/attention-control/index.js";
 
 const repoRoot = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const setupScriptPath = "sandbox/agent-lab/bin/setup-pi.sh";
@@ -26,13 +26,13 @@ const npmCi = "ci --omit=dev --legacy-peer-deps --no-audit --no-fund";
 
 // Setup installs into the checkout it runs from, so each test runs a copy that links the real config.
 const checkoutOf = (home) => join(home, "checkout with spaces");
-const extensionOf = (home, name) => join(checkoutOf(home), "config/pi/extensions", name);
+const extensionOf = (home, name) => join(checkoutOf(home), "pi/extensions", name);
 
 function temporaryHome(t) {
   const home = mkdtempSync(join(tmpdir(), "setup-pi-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   copySetup(checkoutOf(home));
-  symlinkSync(join(repoRoot, "config"), join(checkoutOf(home), "config"));
+  symlinkSync(join(repoRoot, "pi"), join(checkoutOf(home), "pi"));
   const bin = join(home, "bin");
   mkdirSync(bin);
   // Like npm ci, deletes node_modules first and leaves a partial tree on failure.
@@ -285,7 +285,7 @@ test("installs multiple extension layouts without changing unrelated extensions"
   const home = temporaryHome(t);
   const checkout = join(home, "layouts checkout");
   const script = copySetup(checkout);
-  const source = join(checkout, "config/pi/extensions");
+  const source = join(checkout, "pi/extensions");
   mkdirSync(join(source, "bundled"), { recursive: true });
   writeFileSync(
     join(source, "bundled/index.js"),

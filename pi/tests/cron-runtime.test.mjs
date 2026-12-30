@@ -132,7 +132,7 @@ hostTest("a worktree switch completes while a job waits and leaves the job behin
   assert.deepEqual(h.errors, []);
 });
 
-const croner = new URL("../../../node_modules/croner", import.meta.url);
+const croner = new URL("../../node_modules/croner", import.meta.url);
 hostTest("Pi loads the linked extension with croner from the repo root", async (t) => {
   if (!existsSync(croner)) return t.skip("Install the root dependencies for croner");
   const f = fixture(t);

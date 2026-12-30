@@ -191,7 +191,7 @@ hostTest(
     mkdirSync(extensions, { recursive: true });
     for (const name of ["worktree", "tasks"]) {
       symlinkSync(
-        resolve(`config/pi/extensions/${name}`),
+        resolve(`pi/extensions/${name}`),
         join(extensions, name),
       );
     }
@@ -781,7 +781,7 @@ hostTest(
       resources: {
         noExtensions: false,
         additionalExtensionPaths: [
-          resolve("config/pi/extensions/worktree/index.js"),
+          resolve("pi/extensions/worktree/index.js"),
         ],
         extensionFactories: [],
       },

@@ -30,7 +30,7 @@ Moves a saved interactive session into a worktree and back. It changes the worki
 
 ```sh
 npm ci --omit=dev --legacy-peer-deps
-node --test config/pi/tests/*.test.mjs sandbox/agent-lab/tests/*.test.mjs
+node --test pi/tests/*.test.mjs sandbox/agent-lab/tests/*.test.mjs
 ```
 
 Tests that need `pi` skip without it. The Claude rules package test is opt-in: set `PI_CLAUDE_RULES_CANDIDATE` to a full commit SHA, plus `PI_CLAUDE_RULES_CHECKOUT` if that commit is unpublished.
