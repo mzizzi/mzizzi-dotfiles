@@ -124,6 +124,22 @@ footerTest("reads the current quota on each render without changing its text", a
   assert.deepEqual(footer.render(80), ["project", unknownContext]);
 });
 
+footerTest("shows only pending MCP tasks beside the cached context", async () => {
+  const servers = "MCP: 2 servers enabled (1 connected)";
+  const statuses = new Map([["mcp", servers]]);
+  const h = await harness({ statuses });
+  assert.deepEqual(h.footer.render(80), ["project", unknownContext]);
+
+  statuses.set("mcp", `\x1b[36m${servers} · 1 MCP task\x1b[0m`);
+  assert.deepEqual(h.footer.render(80), ["project", `${unknownContext} · 1 MCP task`]);
+  statuses.set("mcp", "MCP 1/2 · 12 MCP tasks");
+  statuses.set("other", "running");
+  assert.deepEqual(h.footer.render(80), ["project", `${unknownContext} · 12 MCP tasks`, "running"]);
+  statuses.set("mcp", "MCP 1/2");
+  assert.deepEqual(h.footer.render(80), ["project", unknownContext, "running"]);
+  assert.equal(h.usageReads, 1);
+});
+
 footerTest("reuses context usage until the session leaf or model changes", async () => {
   const h = await harness({
     model: { id: "gpt-6.2-sol", contextWindow: 1024000 },
@@ -216,6 +232,7 @@ footerTest("fits each row into the terminal, prioritizing quota over location", 
   const quota = "\x1b[36m界界 Codex 12% used\x1b[0m";
   const statuses = new Map([
     [quotaKey, quota],
+    ["mcp", "MCP 1/2 · 2 MCP tasks"],
     ["other", `\x1b[33m${"界".repeat(30)}\x1b[0m`],
   ]);
   const { footer } = await harness({
@@ -223,6 +240,7 @@ footerTest("fits each row into the terminal, prioritizing quota over location", 
     model: { id: "界".repeat(30) },
     statuses,
   });
+  assert.ok(footer.render(30)[1].endsWith(" · 2 MCP tasks"));
   const quotaWidth = visibleWidth(quota);
   const narrowLocation = footer.render(quotaWidth + 8)[0];
   assert.ok(narrowLocation.endsWith(quota));
