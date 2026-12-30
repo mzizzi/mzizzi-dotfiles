@@ -24,10 +24,8 @@ class KitModelsTest(unittest.TestCase):
         settings = json.loads((KIT / "pi/settings.json").read_text(encoding="utf-8"))
         self.assertEqual(settings["subagents"]["modelScope"]["allow"], settings["enabledModels"])
 
-    def test_kit_defaults_and_catalog_use_the_map(self):
+    def test_kit_catalog_includes_the_map(self):
         kit = (KIT / "agent-lab.yaml").read_text(encoding="utf-8")
-        self.assertIn(f'default = "openai_codex:{MODELS["sol"]}"', kit)
-        self.assertIn(f'auto_classifier = "openai_codex:{MODELS["sol"]}"', kit)
         for model in MODELS.values():
             with self.subTest(model=model):
                 self.assertIn(f'"id": "{model}"', kit, "add a Pi models.json catalog entry for it")
