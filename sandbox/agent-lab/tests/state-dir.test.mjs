@@ -24,7 +24,7 @@ function temporaryRoot(t) {
   const root = mkdtempSync(join(tmpdir(), "state-dir-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home/agent");
-  for (const dir of [".claude", ".pi/agent", ".deepagents/.state"]) {
+  for (const dir of [".claude", ".pi/agent"]) {
     mkdirSync(join(home, dir), { recursive: true });
   }
   writeFileSync(join(home, ".claude/.credentials.json"), "placeholder\n");
@@ -56,7 +56,7 @@ function sourceScript({ root, home }) {
   return { histfile, histsize, claudeConfigDir, promptCommand, histappend };
 }
 
-test("a mounted state dir receives history, Claude, dcode and pi state", (t) => {
+test("a mounted state dir receives history, Claude and pi state", (t) => {
   const { root, home } = temporaryRoot(t);
   const stateDir = join(root, "c/Users/someone/.sandbox-state/agent-lab");
   mkdirSync(stateDir, { recursive: true });
@@ -64,7 +64,7 @@ test("a mounted state dir receives history, Claude, dcode and pi state", (t) => 
   mkdirSync(join(piSessions, "project"), { recursive: true });
   writeFileSync(join(piSessions, "project/session.jsonl"), "earlier\n");
 
-  // A second shell finds the database and symlinks from the first already in place.
+  // A second shell finds the symlink from the first already in place.
   for (let attempt = 0; attempt < 2; attempt++) {
     assert.deepEqual(sourceScript({ root, home }), {
       histfile: join(stateDir, "bash/history"),
@@ -79,11 +79,6 @@ test("a mounted state dir receives history, Claude, dcode and pi state", (t) => 
     readFileSync(join(stateDir, "claude/.credentials.json"), "utf8"),
     "placeholder\n",
   );
-  const db = join(stateDir, "deepagents/sessions.db");
-  const header = readFileSync(db);
-  // Bytes 18 and 19 of a SQLite header hold the file format versions; 2 means WAL mode.
-  assert.deepEqual([header[18], header[19]], [2, 2]);
-  assert.equal(readlinkSync(join(home, ".deepagents/.state/sessions.db")), db);
 
   assert.ok(lstatSync(piSessions).isSymbolicLink());
   assert.equal(readlinkSync(piSessions), join(stateDir, "pi/sessions"));
@@ -102,6 +97,5 @@ test("without a mounted state dir only history appending is set up", (t) => {
     promptCommand: "history -a",
     histappend: "histappend",
   });
-  assert.ok(!existsSync(join(home, ".deepagents/.state/sessions.db")));
   assert.ok(!existsSync(join(home, ".pi/agent/sessions")));
 });

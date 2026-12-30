@@ -23,19 +23,12 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_VERSION}" "@openai/codex@
 
 COPY pi/ /opt/pi-setup/
 
-ARG DCODE_VERSION
-# Matches the official installer: a stable release may pin a pre-release
-# dependency, and the system Python is too new for prebuilt wheels of some
-# dependencies (the image has no C compiler).
-RUN uv tool install --no-cache --python 3.13 --prerelease allow "deepagents-code==${DCODE_VERSION}" \
-    && dcode --version
-
 RUN uv tool install --no-cache --python 3.13 "pre-commit==4.7.0" \
     && pre-commit --version
 
-RUN mkdir -p /home/agent/.claude /home/agent/.codex /home/agent/.pi/agent /home/agent/.deepagents/.state
+RUN mkdir -p /home/agent/.claude /home/agent/.codex /home/agent/.pi/agent
 
-# Keep Bash history, Claude, dcode and pi sessions on the host; see state-dir.sh.
+# Keep Bash history, Claude and pi sessions on the host; see state-dir.sh.
 COPY shell/state-dir.sh /opt/agent-lab/state-dir.sh
 COPY shell/claude-alias.sh /opt/agent-lab/claude-alias.sh
 RUN printf '\n. /opt/agent-lab/state-dir.sh\n. /opt/agent-lab/claude-alias.sh\n' >> /home/agent/.bashrc

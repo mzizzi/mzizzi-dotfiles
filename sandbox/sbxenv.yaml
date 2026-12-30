@@ -12,7 +12,7 @@ workspace:
   path: ..
   clone: true
 additionalWorkspaces:
-  # Bash history, Claude and pi sessions, and dcode threads (see agent-lab/shell/state-dir.sh),
+  # Bash history and Claude and pi sessions (see agent-lab/shell/state-dir.sh),
   # and the IntelliJ backend archive cache (setup_intellij.py).
   - path: C:/Users/Matt/.sandbox-state/agent-lab
 sandboxOptions:

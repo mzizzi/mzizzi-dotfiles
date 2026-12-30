@@ -1,6 +1,6 @@
 # Agent sandbox
 
-`agent-lab/` is a Docker Sandboxes kit with Claude Code, Codex, deepagents-code (`dcode`), and Pi with custom extensions. Versions, resources, and the network allowlist are in `agent-lab/agent-lab.yaml`. `sbxenv.yaml` declares the sandbox built from it: the workspace clone, host mounts, and credential bindings. On Windows, Docker Desktop must run on its WSL 2 engine.
+`agent-lab/` is a Docker Sandboxes kit with Claude Code, Codex, and Pi with custom extensions. Versions, resources, and the network allowlist are in `agent-lab/agent-lab.yaml`. `sbxenv.yaml` declares the sandbox built from it: the workspace clone, host mounts, and credential bindings. On Windows, Docker Desktop must run on its WSL 2 engine.
 
 ## Usage
 
@@ -8,7 +8,7 @@ On the host, from the repo root:
 
 ```powershell
 sbx login                                       # once
-sbx secret set openai --oauth                   # once: ChatGPT login for Codex, dcode, and Pi
+sbx secret set openai --oauth                   # once: ChatGPT login for Codex and Pi
 sbx secret set anthropic --oauth                # once: Claude login for Claude Code
 gh auth status                                  # GitHub login on the host; run gh auth login if needed
 .\bin\sbx.ps1                                   # create (network open) if missing, attach; or bin/sbx.sh
@@ -26,7 +26,6 @@ Inside the sandbox:
 ```bash
 claude                                          # aliased to load the rendered mzizzi plugin
 codex
-dcode
 pi
 gh api user --jq .login                         # verify GitHub proxy authentication
 ```
@@ -51,8 +50,7 @@ python -m unittest discover -s sandbox/agent-lab/tests
 ## Traps
 
 - The kit and `sbxenv.yaml` apply only at creation, so recreate the sandbox after editing either: `sbx env rm sandbox`, then `sbx env run sandbox`. The kit is read from the host directory, so uncommitted kit edits apply. To check that an edit builds without recreating, run `docker buildx build -f sandbox/agent-lab/agent-lab.yaml -t agent-lab:dev sandbox/agent-lab`.
-- dcode loads the kit's MCP servers only inside a git repo such as the workspace. Elsewhere it treats the current directory as the project and skips them until you approve them.
-- Keep the OpenAI credential declared before Anthropic in `agent-lab.yaml`. `sbx` treats the first as the primary OAuth service, and swapping them makes Codex and dcode fail with 401.
+- Keep the OpenAI credential declared before Anthropic in `agent-lab.yaml`. `sbx` treats the first as the primary OAuth service, and swapping them makes Codex fail with 401.
 - `pi -p` reads stdin until EOF, and `sbx exec` leaves stdin open, so a scripted `sbx exec ... pi -p` hangs. Pass `</dev/null`.
 - `codex login status` reports "Not logged in" even though Codex works. The kit sends Codex through the proxy with a placeholder token, so Codex has no saved login of its own. Test with a real request, e.g. `codex exec "reply with just: ok"`.
 - Keep extra host mounts outside the repo path. The clone overwrites a mount inside it, and `sbx` has deleted host files in one.
