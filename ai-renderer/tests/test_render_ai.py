@@ -55,26 +55,14 @@ class RendererTests(unittest.TestCase):
         self.assertEqual(json.loads(claude_manifest.read_text()), {
             "name": "mzizzi", "description": "Example.", "dependencies": [{"name": "tool", "marketplace": "market"}],
         })
-        self.assertFalse((self.repo / "generated").exists())
 
-    def test_new_output_root_leaves_retired_cache_untouched(self):
-        retired = self.repo / "generated/pi/packages/mzizzi"
-        retired.mkdir(parents=True)
-        cache = retired / "keep.txt"
-        cache.write_bytes(b"Retired local cache.\n")
+    def test_output_root_holds_only_marked_targets(self):
         build(self.repo)
         self.assertEqual(
             {path.name for path in (self.repo / "ai-rendered").iterdir()},
             {"claude", "pi"},
         )
         self.assertTrue(all((self.repo / "ai-rendered" / target / MARKER).is_file() for target in Target))
-        self.assertEqual(list(retired.iterdir()), [cache])
-        self.assertEqual(cache.read_bytes(), b"Retired local cache.\n")
-        before = self.snapshot()
-        self.assertEqual(build(self.repo, check=True), [])
-        self.assertEqual(build(self.repo, check=True), [])
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(cache.read_bytes(), b"Retired local cache.\n")
 
     def test_long_skill_and_agent_descriptions_stay_on_one_line(self):
         description = "A long description for loader compatibility. " * 10
@@ -380,7 +368,6 @@ class RendererTests(unittest.TestCase):
             {path: value for path, value in before.items() if path.parts[1] == "claude"},
         )
         self.assertIn("Changed.", (self.skill_output() / "SKILL.md").read_text())
-        self.assertFalse((self.repo / "generated").exists())
         checked_pi = subprocess.run(command + ["--target", "pi", "--check"], cwd=renderer, capture_output=True, text=True)
         self.assertEqual(checked_pi.returncode, 0, checked_pi.stderr)
         self.assertEqual(self.snapshot(), after)

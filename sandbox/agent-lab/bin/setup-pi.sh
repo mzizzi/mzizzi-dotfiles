@@ -26,9 +26,9 @@ const readSettings = () => existsSync(settingsPath) ? JSON.parse(readFileSync(se
 const source = entry => typeof entry === "string" ? entry : entry.source;
 
 // Earlier setups registered a Git clone of this repo or its rendered subpackage.
-const oldPaths = ["ai-rendered", "generated"].map(dir => join(repoRoot, dir, "pi/packages/mzizzi"));
+const oldPath = join(repoRoot, "ai-rendered/pi/packages/mzizzi");
 const isOld = entry => /^git:github\.com\/mzizzi\/mzizzi-dotfiles(@|$)/.test(source(entry)) ||
-  oldPaths.includes(resolve(agentDir, source(entry)));
+  resolve(agentDir, source(entry)) === oldPath;
 const settings = readSettings();
 if ((settings.packages ?? []).some(isOld)) {
   settings.packages = settings.packages.filter(entry => !isOld(entry));
