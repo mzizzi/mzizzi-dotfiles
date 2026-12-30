@@ -6,8 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   expectedMzizziAgents,
   expectedMzizziSkills,
-} from "../../../../tests/support/mzizzi-inventory.mjs";
-import { createSubagentsImporter } from "../../../../tests/support/pi-subagents-import.mjs";
+} from "../support/mzizzi-inventory.mjs";
+import { createSubagentsImporter } from "../support/pi-subagents-import.mjs";
 import { modelId } from "./claude-rules-provider.mjs";
 
 const hostRoot = process.env.PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT;

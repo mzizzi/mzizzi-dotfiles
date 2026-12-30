@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
-import { resolveSubagentsRoot } from "../../../tests/support/pi-subagents-import.mjs";
+import { resolveSubagentsRoot } from "./support/pi-subagents-import.mjs";
 
 export function subagentsPackage(host) {
   if (!host) return;
