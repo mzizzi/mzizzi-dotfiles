@@ -5,7 +5,6 @@ Personal Claude Code plugin marketplace and dotfiles. See [Pi package setup](con
 ## Plugins
 
 - `ai-rendered/claude/plugins/mzizzi` — planning and review workflow skills and the agent tiers. Rendered from `ai/mzizzi/` by `ai-renderer/`; edit the sources, not the output (see [AI resource sources](ai/README.md)). Published via `.claude-plugin/marketplace.json` for anyone installing it the normal way through a Claude Code marketplace.
-- `plugins/mzizzi-claude` — tools for maintaining Claude Code setups (audit-skills). Depends on `mzizzi` for its agent tiers and `create-plan-dir`.
 
 ## Windows setup
 
