@@ -188,7 +188,7 @@ for (const entryKind of ["Git", "string", "source-only object", "relative string
     const agentDir = join(home, "custom profile");
     const gitClone = join(agentDir, "git/github.com/mzizzi/mzizzi-dotfiles");
     mkdirSync(gitClone, { recursive: true });
-    const oldPath = join(checkout, entryKind.includes("relative") ? "ai-rendered" : "generated", "pi/packages/mzizzi");
+    const oldPath = join(checkout, "ai-rendered/pi/packages/mzizzi");
     const source = entryKind.startsWith("relative") ? relative(agentDir, oldPath) : oldPath;
     const entry = entryKind === "Git"
       ? "git:github.com/mzizzi/mzizzi-dotfiles@7fde4e6f964f524ba65f61d9e5276e9c0f7e27fa"
@@ -196,7 +196,7 @@ for (const entryKind of ["Git", "string", "source-only object", "relative string
     const unrelated = [
       "npm:unrelated",
       "git:github.com/mzizzi/mzizzi-dotfiles-other",
-      { source: join(home, "another checkout/generated/pi/packages/mzizzi"), skills: [] },
+      { source: join(home, "another checkout/ai-rendered/pi/packages/mzizzi"), skills: [] },
     ];
     const oldEntries = entryKind === "duplicate" ? [entry, { source: relative(agentDir, oldPath) }] : [entry];
     const original = { theme: "dark", custom: { keep: true }, packages: [...unrelated, ...oldEntries] };
@@ -220,7 +220,7 @@ test("repairs registration on retry after a failed install", (t) => {
   const agentDir = join(home, ".pi/agent");
   mkdirSync(agentDir, { recursive: true });
   const checkout = checkoutOf(home);
-  const original = { theme: "dark", packages: ["npm:unrelated", join(checkout, "generated/pi/packages/mzizzi")] };
+  const original = { theme: "dark", packages: ["npm:unrelated", join(checkout, "ai-rendered/pi/packages/mzizzi")] };
   writeFileSync(join(agentDir, "settings.json"), JSON.stringify(original));
 
   assert.throws(() => setup(home, { env: { PI_EXIT_STATUS: "7" } }), /pi install failed \(7\)/);

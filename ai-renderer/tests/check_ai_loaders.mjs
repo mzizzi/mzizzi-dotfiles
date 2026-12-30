@@ -14,11 +14,11 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import {
   expectedMzizziAgents,
   expectedMzizziSkills,
-} from "../../tests/support/mzizzi-inventory.mjs";
+} from "../../config/pi/tests/support/mzizzi-inventory.mjs";
 import {
   createSubagentsImporter,
   resolveSubagentsRoot,
-} from "../../tests/support/pi-subagents-import.mjs";
+} from "../../config/pi/tests/support/pi-subagents-import.mjs";
 import { resolvePiSdk } from "./pi-loader-support.mjs";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,7 +31,7 @@ const sol = `openai-codex/${models.sol}`;
 const astra = `openai-codex/${models.astra}`;
 const expectedAgents = [
   ["pragmatic-reviewer", astra, "medium"],
-  ["standard", astra, "medium"],
+  ["standard", sol, "high"],
   ["complex", astra, "high"],
   ["simple", sol, "high"],
   ["delegator", sol, "high"],
