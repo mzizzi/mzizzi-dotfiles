@@ -9,9 +9,7 @@ Personal Claude Code plugin marketplace and dotfiles. See [Pi package setup](con
 
 ## Windows setup
 
-`scripts/windows/install.ps1` wires the local `claude` CLI to always load this repo's rendered `ai-rendered/claude/plugins/mzizzi` plugin straight from this checkout (via a PowerShell profile function), without installing it from a marketplace -- useful when iterating on the plugin's own skills. Run once from the repo root:
-
-    .\scripts\windows\install.ps1
+`scripts/windows/install.ps1` wires the local `claude` CLI to always load this repo's rendered `ai-rendered/claude/plugins/mzizzi` plugin straight from this checkout (via a PowerShell profile function), without installing it from a marketplace -- useful when iterating on the plugin's own skills. For a new machine, follow [the setup steps](scripts/windows/README.md).
 
 Safe to re-run any time, including after moving or re-cloning the repo -- it self-heals the profile line instead of duplicating it. See the script itself for other options (including uninstalling).
 
