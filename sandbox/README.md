@@ -50,7 +50,7 @@ The IntelliJ setup script also runs on macOS with Python 3. The environment file
 
 `sbxenv.yaml` reads the host's `gh auth token` when creating the sandbox. The kit gives `gh` a proxy-managed `GH_TOKEN` and configures it as Git's HTTPS credential helper. The real token stays on the host. `gh auth login` inside the sandbox is unnecessary; `GH_TOKEN` takes precedence over stored GitHub CLI logins. To refresh the host login, run `gh auth login` on the host and then `sbx secret set github --sandbox agent-lab --command 'gh auth token'` to update the existing sandbox without rebuilding it.
 
-`pi/setup.sh` installs `pi/settings.json` as Pi's whole settings file and installs the web-access and sub-agent packages it pins. The kit runs it at creation without arguments. Pi's Attention Control extension owns the full style in this repo; setup needs no external style checkout or host mount.
+At kit creation, [setup](agent-lab/pi/setup.sh) replaces Pi's settings file with the [managed copy](agent-lab/pi/settings.json) and installs its pinned packages. The MCP adapter replaces built-in MCP and reads the Docker MCP gateway configuration from the [kit definition](agent-lab/agent-lab.yaml). Pi enables native codemode alongside the usual tools. Pi's Attention Control extension owns the full style in this repo; setup needs no external style checkout or host mount.
 
 `agent-lab/bin/setup-pi.sh` runs `npm ci` in the checkout and registers the checkout as the mzizzi Pi package, so skills, agents and the rules loader match the working tree. The SimRacing devcontainer calls the same script after fast-forwarding its dotfiles clone. Rendered output reaches Pi only once it is in `ai-rendered/`, so render before testing a source change in Pi.
 

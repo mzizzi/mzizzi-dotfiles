@@ -328,6 +328,13 @@ test("replaces an outdated extension link", (t) => {
   assert.equal(readlinkSync(installed), extensionOf(home, "attention-control"));
 });
 
+test("managed Pi uses a pinned MCP adapter with native codemode", () => {
+  const settings = JSON.parse(readFileSync(join(repoRoot, "sandbox/agent-lab/pi/settings.json"), "utf8"));
+  assert.ok(settings.defaultTools.includes("+codemode"));
+  assert.ok(settings.extensions.includes("-builtin:mcp"));
+  assert.ok(settings.packages.some((source) => /^git:github\.com\/nicobailon\/pi-mcp-adapter@[0-9a-f]{40}$/.test(source)));
+});
+
 test("installs shared packages, the delegator prompt, and the bundled style", (t) => {
   const home = temporaryHome(t);
   const agentDir = join(home, ".pi/agent");

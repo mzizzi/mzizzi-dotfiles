@@ -2,6 +2,8 @@
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "high",
+  "defaultTools": ["+codemode"],
+  "extensions": ["-builtin:mcp"],
   "enabledModels": [
     "openai-codex/gpt-6.2-sol",
     "openai-codex/gpt-6.3-astra",
@@ -15,6 +17,7 @@
     "maxAgentDelayMs": 60000
   },
   "packages": [
+    "git:github.com/nicobailon/pi-mcp-adapter@0beff98460567cd228ae08d99db5f169a1ad3034",
     "git:github.com/nicobailon/pi-web-access@322e44fafc1aaa691779cdf2116584e67edd7645",
     "git:github.com/nicobailon/pi-subagents@52e68e9ef0e563d5c97b28519f9999f1b5fbbbea",
     "git:github.com/calesennett/pi-codex-usage@0dedd7af2e9eed2cd7d2a942f0617f8a86751f0e"
