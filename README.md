@@ -14,35 +14,15 @@ Safe to re-run any time, including after moving or re-cloning the repo -- it sel
 
 ## Markdown formatting
 
-Markdown here is stored one logical line per paragraph -- editors soft-wrap it, so a one-word edit no longer reshuffles a paragraph's wrap points into a multi-line diff. Prettier does the reflowing and `.prettierrc` is the contract, read by the git hook and by any editor Prettier plugin alike. The hook is authoritative: it pins its own Prettier version, while an editor plugin uses whatever version it ships with, so the two can still disagree on output the pin has changed. If format-on-save keeps producing edits the hook then rewrites, match your editor's Prettier to the version pinned in `.pre-commit-config.yaml`.
+Prettier keeps each Markdown paragraph on one line, so turn on soft wrap in your editor. To keep line breaks inside a block, put `<!-- prettier-ignore -->` above it.
 
-[pre-commit](https://pre-commit.com) manages local commit and push hooks. It installs isolated Python and Node dependencies pinned in [the hook configuration](.pre-commit-config.yaml). Manual rendering uses [the renderer requirements](ai-renderer/requirements.txt). Setup needs Python >=3.11 and Node >=22. The hooks don't need an npm install in this checkout.
+Set up the [pre-commit](https://pre-commit.com) hooks once per clone. They need Python >=3.11 and Node >=22:
 
-Per machine, once:
+```sh
+python -m pip install --user pre-commit
+python -m pre_commit install --install-hooks
+```
 
-    python -m pip install --user pre-commit
+## Rendered AI packages
 
-Per clone, once, from the repo root:
-
-    python -m pre_commit install --install-hooks
-
-This installs both `pre-commit` and `pre-push`. Existing clones must rerun this command to receive the push hook; repeating it is safe. Use `python -m pre_commit ...` rather than the `pre-commit` shim: a `--user` install puts the shim somewhere that is not necessarily on PATH. The generated git hook is unaffected -- it embeds an absolute path to the Python that installed it.
-
-To format authored Markdown by hand (after changing `.prettierrc`, say):
-
-    python -m pre_commit run prettier --all-files
-
-The commit hook checks staged AI output against its sources. The push hook checks Markdown only. See the [renderer hook workflow](ai-renderer/README.md#commit-and-push-checks) for manual checks and bypass behavior.
-
-### Rendered AI packages
-
-`ai/` owns authored templates/resources, `ai-renderer/` owns rendering and staged checks, and committed `ai-rendered/` owns complete Claude plugins and Pi packages. Do not edit output directly or run a formatter's write mode on it. The ignored `generated/` directory is a retired local cache; it is not removed automatically.
-
-After changing a source, follow the [package render workflow](ai-renderer/README.md#dotfiles-packages). The [renderer documentation](ai-renderer/README.md) describes staged checks and tool policy. Sandbox startup registers this checkout as the [mzizzi Pi package](config/pi/README.md#mzizzi-pi-package); production Claude plugins and marketplace loading remain unchanged.
-
-Two things worth knowing when writing markdown here:
-
-- Paragraphs are reflowed, so a line break inside a paragraph is not preserved. Where consecutive lines are meant to stay separate (a list of example sentences inside a blockquote, say), either make them real list items or guard the block with `<!-- prettier-ignore -->` on the line above it.
-- Line endings are LF everywhere, pinned by `.gitattributes` rather than by each machine's `core.autocrlf`.
-
-Editors should soft-wrap markdown so the unwrapped files stay readable. VS Code: `"[markdown]": { "editor.wordWrap": "on" }`. IntelliJ: Editor -> General -> Soft Wraps, with `md` in the soft-wrap file mask. Neither is a tracked file, so it is a per-developer step.
+Edit skills and agents in `ai/`, not `ai-rendered/`, then [render them](ai-renderer/README.md#dotfiles-packages).
