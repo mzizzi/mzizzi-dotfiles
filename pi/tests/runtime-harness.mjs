@@ -37,9 +37,16 @@ export const call = (name, args = {}, id = `${name}-${Math.random()}`) => ({
   arguments: args,
 });
 
+export function createModelRuntime(agentDir) {
+  return host.ModelRuntime.create({
+    authPath: join(agentDir, "auth.json"),
+    modelsPath: null,
+    refreshOnCreate: false,
+  });
+}
+
 export async function runtimeHarness(t, f, options = {}) {
   const {
-    ModelRuntime,
     SettingsManager,
     SessionManager,
     createAgentSessionServices,
@@ -48,11 +55,7 @@ export async function runtimeHarness(t, f, options = {}) {
   } = host;
   const agentDir = join(f.dir, "agent");
   mkdirSync(agentDir, { recursive: true });
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: null,
-    refreshOnCreate: false,
-  });
+  const modelRuntime = await createModelRuntime(agentDir);
   const responses = [];
   modelRuntime.registerProvider(
     "worktree-fixture",
