@@ -1,0 +1,9 @@
+{
+  "providers": {
+    "openai-codex": {
+      "modelOverrides": {
+        "gpt-6.3-astra": { "contextWindow": 350000 }
+      }
+    }
+  }
+}

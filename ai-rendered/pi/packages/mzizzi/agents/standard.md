@@ -2,8 +2,8 @@
 name: standard
 description: Default coding agent. Good at reasoning, debugging, coding, and orchestration. Use `complex` only when the user or a skill explicitly asks for it, or when `standard` already failed the task.
 package: mzizzi
-model: openai-codex/gpt-6.2-sol
-thinking: high
+model: openai-codex/gpt-6.3-astra
+thinking: medium
 advertise: true
 defaultContext: fresh
 systemPromptMode: replace

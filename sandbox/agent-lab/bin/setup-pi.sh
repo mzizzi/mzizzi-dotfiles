@@ -45,6 +45,12 @@ const registered = (readSettings().packages ?? []).filter(entry => resolve(agent
 if (registered.length !== 1) throw new Error(`Pi did not register ${repoRoot} once in ${settingsPath}`);
 JS
 
+# The agent-lab kit writes its own models.json, so merge the overrides into it.
+models="$agent_dir/models.json"
+[[ -f "$models" ]] || echo '{}' > "$models"
+merged=$(jq -s '.[0] * .[1]' "$models" "$repo_root/sandbox/agent-lab/pi/models.json")
+printf '%s\n' "$merged" > "$models"
+
 mkdir -p "$extensions_dir"
 for extension in "$repo_root/pi/extensions/"*; do
     if [[ -d "$extension" || "$extension" == *.js || "$extension" == *.ts ]]; then

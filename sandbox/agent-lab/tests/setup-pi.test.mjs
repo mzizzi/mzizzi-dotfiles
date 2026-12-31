@@ -21,6 +21,7 @@ import attentionControl from "../../../pi/extensions/attention-control/index.js"
 const repoRoot = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const setupScriptPath = "sandbox/agent-lab/bin/setup-pi.sh";
 const delegatorInstaller = "sandbox/agent-lab/pi/install-delegator.mjs";
+const modelOverrides = "sandbox/agent-lab/pi/models.json";
 const dependencyInputs = ["package.json", "package-lock.json"];
 const npmCi = "ci --omit=dev --legacy-peer-deps --no-audit --no-fund";
 
@@ -69,7 +70,7 @@ fs.writeFileSync(settingsPath, JSON.stringify(settings));
 
 function copySetup(checkout) {
   const script = join(checkout, setupScriptPath);
-  for (const name of [setupScriptPath, delegatorInstaller, ...dependencyInputs]) {
+  for (const name of [setupScriptPath, delegatorInstaller, modelOverrides, ...dependencyInputs]) {
     const path = join(checkout, name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, readFileSync(join(repoRoot, name)));
@@ -104,6 +105,19 @@ test("installs dependencies once and registers the checkout once across repeated
   setup(home);
   assert.deepEqual(packagesOf(agentDir), [relative(agentDir, checkout)]);
   assert.deepEqual(logLines(home, "npm-calls.log"), [`${checkout} ${npmCi}`]);
+});
+
+test("merges the model overrides into an existing models.json", (t) => {
+  const home = temporaryHome(t);
+  const modelsPath = join(home, ".pi/agent/models.json");
+  mkdirSync(dirname(modelsPath), { recursive: true });
+  writeFileSync(modelsPath, '{"providers": {"openai-codex": {"apiKey": "placeholder"}}}');
+  setup(home);
+  const { providers } = JSON.parse(readFileSync(join(repoRoot, modelOverrides), "utf8"));
+  assert.deepEqual(JSON.parse(readFileSync(modelsPath, "utf8")).providers["openai-codex"], {
+    apiKey: "placeholder",
+    ...providers["openai-codex"],
+  });
 });
 
 for (const name of dependencyInputs) {
