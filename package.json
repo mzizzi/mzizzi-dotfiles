@@ -2,6 +2,7 @@
   "name": "mzizzi-ai",
   "private": true,
   "dependencies": {
+    "@aliou/pi-processes": "0.15.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "croner": "11.0.1",
@@ -9,10 +10,14 @@
   },
   "pi": {
     "extensions": [
-      "./node_modules/pi-code/extensions/claude-rules.ts"
+      "./node_modules/pi-code/extensions/claude-rules.ts",
+      "./node_modules/@aliou/pi-processes/extensions/processes/index.ts",
+      "./node_modules/@aliou/pi-processes/extensions/processes-logs/index.ts",
+      "./node_modules/@aliou/pi-processes/extensions/processes-dock/index.ts"
     ],
     "skills": [
-      "./ai-rendered/pi/packages/mzizzi/skills"
+      "./ai-rendered/pi/packages/mzizzi/skills",
+      "./node_modules/@aliou/pi-processes/skills/pi-processes"
     ],
     "subagents": {
       "agents": [
