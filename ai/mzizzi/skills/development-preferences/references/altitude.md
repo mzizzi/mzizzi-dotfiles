@@ -1,13 +1,15 @@
 # Altitude
 
-Trace the call path and check other callers. Does this responsibility belong here, or does the code compensate for a problem elsewhere?
+Fix problems where they originate. Check whether the change compensates for a problem elsewhere in the system.
 
-A fix may be too shallow when several callers repair the same value, shared code accumulates special cases, or a rule lives in one entry point but applies to others.
+Trace the call path in both directions. Look for:
 
-A fix may be too deep when it generalizes shared code for one caller or adds a layer for a single implementation.
+- A caller that repairs, reconstructs or undoes something its callee controls. One caller is enough.
+- Special cases accumulating in shared code.
+- Repeated fixes to the same underlying problem.
+- Decisions made at a layer that lacks the information to make them.
+- Shared mechanisms or abstractions introduced for a single consumer.
 
-Writing the proposal:
+Name where the responsibility belongs, what complexity the move removes and the trade-offs. Rate effort by the edits required, not the depth of the fix.
 
-- Name where the responsibility belongs and what the move simplifies for callers.
-- In **behavior**, state the trade-offs, including any guarantees the move would weaken.
-- Rate **effort** by the edits needed across the affected code and its callers, not by the depth of the fix.
+Leave local simplifications, naming and helper substitutions to the other reviewers.
