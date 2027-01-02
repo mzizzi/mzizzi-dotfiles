@@ -37,7 +37,7 @@ Do this once, here — agents that each read the config files duplicate the work
 - **The surrounding code** — how neighbouring modules name things, structure errors, and organize helpers. Local idiom beats a general best practice you'd apply on a blank page.
 - **The plan document, if `--plan` was given** — read it in full. It says what the change is for and why. Put that intent in the brief, so agents judge the code against what it was meant to do. It is background, not a list of things that cannot change.
 
-Write a short brief next to the diff. Open with the diff's `--stat` summary and quote applicable rules. Keep the brief's path for the reviewers and the verification commands for step 6.
+Write a short brief next to the diff. Open with the diff's `--stat` summary. State the required outcome and guarantees, even without a plan. Quote applicable rules. Keep the brief's path for the reviewers and the verification commands for step 6.
 
 Only exclude alternatives that conflict with an explicit user decision or a technical requirement. Cite the instruction or evidence for each constraint. Leave implementation choices open to challenge. For example, supporting two platforms does not require two implementations.
 
@@ -49,7 +49,7 @@ Sharding stops an agent skimming a large diff once it has found a few examples, 
 
 - **Reuse, simplification, efficiency, language** shard cleanly. Split the changed files into groups small enough that one agent can read every file in its group _and_ the surrounding context carefully. Group by directory or module, so each agent sees related code together.
 - **Proportionality shards too, but wants smaller groups.** It works unit by unit rather than scanning, so it costs more per file and degrades when overloaded — size its shards down. It anchors on production code and follows each unit out to its own tests, so don't try to group test files with their subjects; that happens inside the agent.
-- **Altitude never shards.** Its strongest signal — the same special case appearing in several places — is invisible to an agent holding part of the diff. One agent, whole diff, always.
+- **Altitude never shards.** One reviewer traces workarounds across the whole change to find where the problem originates.
 - **Organization never shards either.** It judges a file by its whole listing and a package by its whole directory, so a partial view hides the split or move it is looking for. One agent, whole diff, always.
 
 Small changes need no sharding: one agent per angle. Say what shape you chose and why.
@@ -179,7 +179,7 @@ Every proposal the agents returned appears exactly once across the sections belo
 
 If something was deferred because it broke verification, say that rather than filing it as a size call.
 
-Close with **Considered and rejected** — what the agents spotted but you dropped in step 5, one line each with the reason.
+Close with **Considered and rejected** — list each proposal you rejected in step 5 and why, one line each. For design changes, state what gets simpler and the trade-offs.
 
 Write for someone who knows this code better than you and chose the current form on purpose until shown otherwise. If the change is already clean, say so and stop; an empty result is a real one.
 
