@@ -11,5 +11,3 @@ Trace the call path in both directions. Look for:
 - Shared mechanisms or abstractions introduced for a single consumer.
 
 Name where the responsibility belongs, what complexity the move removes and the trade-offs. Rate effort by the edits required, not the depth of the fix.
-
-Leave local simplifications, naming and helper substitutions to the other reviewers.
