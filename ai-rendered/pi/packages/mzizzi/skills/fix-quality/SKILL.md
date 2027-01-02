@@ -179,7 +179,7 @@ Every proposal the agents returned appears exactly once across the sections belo
 
 If something was deferred because it broke verification, say that rather than filing it as a size call.
 
-Close with **Considered and rejected** — what the agents spotted but you dropped in step 5, one line each with the reason. For a simpler design that changes behavior, state what it removes and any guarantee it would weaken.
+Close with **Considered and rejected** — list each proposal you rejected in step 5 and why, one line each. For design changes, state what gets simpler and the trade-offs.
 
 Write for someone who knows this code better than you and chose the current form on purpose until shown otherwise. If the change is already clean, say so and stop; an empty result is a real one.
 
