@@ -49,7 +49,7 @@ Sharding stops an agent skimming a large diff once it has found a few examples, 
 
 - **Reuse, simplification, efficiency, language** shard cleanly. Split the changed files into groups small enough that one agent can read every file in its group _and_ the surrounding context carefully. Group by directory or module, so each agent sees related code together.
 - **Proportionality shards too, but wants smaller groups.** It works unit by unit rather than scanning, so it costs more per file and degrades when overloaded — size its shards down. It anchors on production code and follows each unit out to its own tests, so don't try to group test files with their subjects; that happens inside the agent.
-- **Altitude never shards.** One reviewer compares the whole design with the simplest way to meet the requirements.
+- **Altitude never shards.** One reviewer needs the whole change to spot the same workaround in several callers.
 - **Organization never shards either.** It judges a file by its whole listing and a package by its whole directory, so a partial view hides the split or move it is looking for. One agent, whole diff, always.
 
 Small changes need no sharding: one agent per angle. Say what shape you chose and why.
