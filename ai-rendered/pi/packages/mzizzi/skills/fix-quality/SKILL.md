@@ -28,7 +28,7 @@ If the diff is empty, say so and stop.
 
 Write the diff to a file in a temp directory outside the repo — never the working tree, where it would land in the very diff under review — and keep the path. Sub-agents read it there rather than receiving it through you.
 
-## 2. Learn what's already been decided
+## 2. Separate requirements from implementation choices
 
 Do this once, here — agents that each read the config files duplicate the work and can reach different conclusions about the same rule.
 
@@ -37,7 +37,9 @@ Do this once, here — agents that each read the config files duplicate the work
 - **The surrounding code** — how neighbouring modules name things, structure errors, and organize helpers. Local idiom beats a general best practice you'd apply on a blank page.
 - **The plan document, if `--plan` was given** — read it in full. It says what the change is for and why. Put that intent in the brief, so agents judge the code against what it was meant to do. It is background, not a list of things that cannot change.
 
-Write this up as a short brief, in a file next to the diff, and keep the path — every agent reads it there. Quote rules rather than paraphrasing them, so an agent can cite one without re-reading the file. Open it with the diff's `--stat` summary. Keep the verification commands it turns up — step 6 runs them.
+Write a short brief next to the diff. Open with the diff's `--stat` summary and quote applicable rules. Keep the brief's path for the reviewers and the verification commands for step 6.
+
+Only exclude alternatives that conflict with an explicit user decision or a technical requirement. Cite the instruction or evidence for each constraint. Leave implementation choices open to challenge. For example, supporting two platforms does not require two implementations.
 
 ## 3. Size the change and pick the fan-out shape
 
@@ -109,13 +111,13 @@ Do the per-report work as each result arrives; a loop that waits on the whole se
 **As each report lands:**
 
 - Read it and add its proposals to a running count of everything received — step 8 reconciles against that number.
-- Judge each proposal on its own: what edit it would make, and whether it survives the drop criteria below. Understand it well enough to compare it against a proposal you haven't seen yet.
+- Judge each proposal on its evidence and payoff, not how many reviewers raised it. Never require consensus or give extra weight to duplicates.
+- Keep findings that need edits outside the diff. Step 6 decides whether to apply or defer them.
 - Take the agent's coverage as given rather than auditing it. If one says outright that something stopped it covering its scope, start the `mzizzi.standard` agent asynchronously on the missed scope with the same exact prompt and fresh context, within configured limits. If the missing coverage cannot run, report it as a blocker instead of declaring the review complete.
 
 Drop any proposal that:
 
 - would change observable behavior — everything downstream trades on this pass being behavior-preserving
-- reaches well outside the diff
 - trades clarity for brevity, or removes an abstraction that is organizing the code
 - you judge to be a false positive
 
