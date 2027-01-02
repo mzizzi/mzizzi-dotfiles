@@ -1,8 +1,12 @@
 # Altitude
 
-Each change sits at the right depth in the system rather than patching a symptom where it surfaced.
+Before reading the diff, use the requirements and surrounding code to sketch the simplest design that meets the need. Follow the call path from the input to the code that owns the behavior. Check who else uses it.
 
-Follow the call path: where the input comes from, and who else hits this code.
+Compare that design with the whole change:
+
+- Could an existing component handle the requirement? Name it and show how the callers would use it.
+- What state, steps or interfaces could disappear? Check whether the simpler design moves the same work to callers.
+- Which guarantees would change? Check failure and interruption paths as well as successful calls.
 
 Signals the change is too shallow:
 
@@ -19,5 +23,6 @@ Signals the change is too deep:
 
 Writing the proposal:
 
-- A shallow fix is sometimes correct. State the deeper fix and let the author decide.
-- Deep proposals are `invasive`. Mark them so and note what else would have to move.
+- Propose a different design only when it removes real complexity or puts a responsibility where it belongs. Name the affected code and what would go away.
+- In **behavior**, name any guarantee the alternative weakens and when the difference matters. Present that trade-off for a decision, not as a behavior-preserving cleanup.
+- Mark deep changes as `invasive` and note what else would have to move.
